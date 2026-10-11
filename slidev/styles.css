@@ -3,3 +3,7 @@
   color: inherit;
   opacity: 1 !important;
 }
+
+.faded h1 {
+  color: gray;
+}

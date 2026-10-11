@@ -18,6 +18,93 @@ layout: fact
 # Extreme close up photography beyond 1:1 
 
 ---
+layout: fact
+---
+
+## Why is that hard?
+
+The depth of field of Mitutoyo M Plan Apo objectives:
+
+<style scoped>
+  table {
+    width: 40%;
+    margin: auto;
+    border-collapse: separate;
+    border-spacing: 0;
+    border: 2px solid #5d8392;
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  }
+  th {
+    background: #5d8392;
+    color: white;
+    font-size: 1.1rem;
+    padding: 0.75rem 2.5rem;
+  }
+  td {
+    padding: 0.6rem 2.5rem;
+    font-size: 1.15rem;
+  }
+  tbody tr:nth-child(even) {
+    background: rgba(93, 131, 146, 0.08);
+  }
+  tbody tr:last-child {
+    font-weight: bold;
+  }
+</style>
+
+<table>
+  <thead>
+    <tr><th>Objective</th><th>Depth of field</th></tr>
+  </thead>
+  <tbody>
+    <tr v-click><td>1×</td><td>±440 µm</td></tr>
+    <tr v-click><td>10×</td><td>±3.5 µm</td></tr>
+    <tr v-click><td>20×</td><td>±1.6 µm</td></tr>
+    <tr v-click><td>50×</td><td>±0.9 µm</td></tr>
+  </tbody>
+</table>
+
+---
+hide: true
+---
+
+<div class="absolute bottom-10 left-1/2 -translate-x-1/2 px-8 py-4 rounded-xl border-2 border-[#5d8392] bg-[#5d8392]/10 text-3xl font-bold">
+  Solution: focus stacking
+</div>
+
+<!--
+Closing the aperture lets less light through and increases the depth of field — meaning more of the object appears in focus at once.
+
+But there’s a catch: diffraction.
+
+Light behaves like a wave. When it passes through a very small opening, it spreads out. Instead of forming a perfectly sharp point, it creates a tiny blurry spot.
+
+The smaller the aperture, the stronger this effect becomes.
+
+So we have a trade-off:
+
+    Wide aperture: Sharp details, but only a thin layer is in focus.
+
+    Small aperture: More of the object is in focus, but fine details become blurry.
+
+    Focus stacking: We keep the aperture wide enough to preserve fine details, take multiple images at different focus depths, and combine the sharp parts.
+
+A simple way to say it in your lightning talk
+
+    "Why not just close the aperture to get everything in focus? Because physics gets in the way. A smaller aperture gives us more depth of field, but it also causes diffraction — light spreads out and fine details become blurry.
+
+    Focus stacking solves this trade-off: instead of taking one image where everything is a little blurry, we combine several images where different parts are perfectly sharp."
+
+One-line takeaway for your slide:
+
+"Closing the aperture trades sharpness for depth of field. Focus stacking gives us both."
+
+A small technical nuance: diffraction exists at every aperture; it simply becomes more limiting as the aperture gets smaller.
+-->
+
+---
 
 <SlidevVideo autoplay controls>
   <source src="./assets/video.mp4" type="video/mp4" />
@@ -25,9 +112,9 @@ layout: fact
 
 ---
 
-# ✔ Zephyr [State Machine Framework](https://docs.zephyrproject.org/latest/services/smf/index.html#state-machine-framework)
+# ✔ Zephyr [SMF](https://docs.zephyrproject.org/latest/services/smf/index.html#state-machine-framework)
 
-The state is managed via:
+The state is managed via [State Machine Framework](https://docs.zephyrproject.org/latest/services/smf/index.html#state-machine-framework):
 
 ![state machine](./assets/mermaid.StateMachine.svg)
 
@@ -35,8 +122,11 @@ The state is managed via:
 layout: two-cols-header
 ---
 
-# ✔ Zephyr [State Machine Framework](https://docs.zephyrproject.org/latest/services/smf/index.html#state-machine-framework)
+<div class="faded">
 
+# ✔ Zephyr [SMF](https://docs.zephyrproject.org/latest/services/smf/index.html#state-machine-framework)
+
+</div>
 
 # ✔ [Zephyr bus (zbus)](https://docs.zephyrproject.org/latest/services/zbus/index.html#zephyr-bus-zbus)
 
@@ -82,49 +172,80 @@ static int event_pub(event event, int value) {
 
 ---
 
-# ✔ Zephyr [State Machine Framework](https://docs.zephyrproject.org/latest/services/smf/index.html#state-machine-framework)
+<div class="faded">
 
+# ✔ Zephyr [SMF](https://docs.zephyrproject.org/latest/services/smf/index.html#state-machine-framework)
 
 # ✔ [Zephyr bus (zbus)](https://docs.zephyrproject.org/latest/services/zbus/index.html#zephyr-bus-zbus)
+
+</div>
 
 # ✔ Zephyr [Shell](https://docs.zephyrproject.org/latest/services/shell/index.html#shell)
 
 For easy control via tty.
 
+```
+uart:~$ help
+Available commands:
+  cam      : cam commands
+  clear    : Clear screen.
+  date     : Date commands
+  device   : Device commands
+  devmem   : Read/write physical memory
+  help     : Prints the help message.
+  history  : Command history.
+  kernel   : Kernel commands
+  rail     : rail commands
+  reboot   : Reboot the MCU.
+  rem      : Ignore lines beginning with 'rem '
+  resize   : Console gets terminal screen size or assumes default in case the
+             readout fails. It must be executed after each terminal width change
+             to ensure correct text display.
+  retval   : Print return value of most recent command
+  shell    : Useful, not Unix-like shell commands.
+```
+
+<div style="position: absolute; left: 0; right: 0; bottom: 0; height: 20%; background: linear-gradient(to bottom, rgba(255,255,255,0), white); z-index: 10; pointer-events: none;"></div>
+
 ---
 
-# ✔ Zephyr [State Machine Framework](https://docs.zephyrproject.org/latest/services/smf/index.html#state-machine-framework)
+<div class="faded">
 
+# ✔ Zephyr [SMF](https://docs.zephyrproject.org/latest/services/smf/index.html#state-machine-framework)
 
 # ✔ [Zephyr bus (zbus)](https://docs.zephyrproject.org/latest/services/zbus/index.html#zephyr-bus-zbus)
 
 # ✔ Zephyr [Shell](https://docs.zephyrproject.org/latest/services/shell/index.html#shell)
 
-# ✔ [Native simulator - native_sim](https://docs.zephyrproject.org/latest/boards/native/native_sim/doc/index.html#native_sim)
+</div>
 
----
+# ✔ DTS + [Native simulator](https://docs.zephyrproject.org/latest/boards/native/native_sim/doc/index.html#native_sim)
 
-# ✔ Zephyr [State Machine Framework](https://docs.zephyrproject.org/latest/services/smf/index.html#state-machine-framework)
+The [Devicetree](https://docs.zephyrproject.org/latest/build/dts/index.html) abstraction allows to swap devboards and hardware.
 
-
-# ✔ [Zephyr bus (zbus)](https://docs.zephyrproject.org/latest/services/zbus/index.html#zephyr-bus-zbus)
-
-# ✔ Zephyr [Shell](https://docs.zephyrproject.org/latest/services/shell/index.html#shell)
-
-# ✔ [Native simulator - native_sim](https://docs.zephyrproject.org/latest/boards/native/native_sim/doc/index.html#native_sim)
-
-# ✔ Supported on NixOS
-
-This Project is developed with NixOS Support using [github.com/nix-community/zephyr-nix](https://github.com/nix-community/zephyr-nix). This is providing a development and build environment.
+The [native_sim](https://docs.zephyrproject.org/latest/boards/native/native_sim/doc/index.html#native_sim) is used for fast iteration and testing.
 
 ---
 layout: image-right
 image: assets/pcb.jpeg
 ---
 
-# ✔ Zephyr [stepper driver API](https://docs.zephyrproject.org/latest/hardware/peripherals/stepper.html#steppers)
+<div class="faded" style="width: 200%; display: block;">
 
-Since Zephyr 4.0.0
+# ✔ Zephyr [SMF](https://docs.zephyrproject.org/latest/services/smf/index.html#state-machine-framework)
+
+# ✔ [Zephyr bus (zbus)](https://docs.zephyrproject.org/latest/services/zbus/index.html#zephyr-bus-zbus)
+
+# ✔ Zephyr [Shell](https://docs.zephyrproject.org/latest/services/shell/index.html#shell)
+
+# ✔ DTS + [Native simulator](https://docs.zephyrproject.org/latest/boards/native/native_sim/doc/index.html#native_sim)
+
+</div>
+
+# ✔ Zephyr Drivers
+
+Since 4.0.0, Zephyr has a [stepper driver API](https://docs.zephyrproject.org/latest/hardware/peripherals/stepper.html#steppers)
+
 
 The 3.3V logic is shifted to 5V via an ULN2003A.
 
@@ -133,16 +254,50 @@ layout: image-right
 image: assets/pairing.jpeg
 ---
 
-# ✔ Controlling the Camera via Bluetooth
+<div class="faded" style="width: 200%; display: block;">
+
+# ✔ Zephyr [SMF](https://docs.zephyrproject.org/latest/services/smf/index.html#state-machine-framework)
+
+# ✔ [Zephyr bus (zbus)](https://docs.zephyrproject.org/latest/services/zbus/index.html#zephyr-bus-zbus)
+
+# ✔ Zephyr [Shell](https://docs.zephyrproject.org/latest/services/shell/index.html#shell)
+
+# ✔ DTS + [Native simulator](https://docs.zephyrproject.org/latest/boards/native/native_sim/doc/index.html#native_sim)
+
+# ✔ Zephyr Drivers
+
+</div>
+
+# ✔ Bluetooth
+
+Controlling the Camera via Bluetooth
 
 Based on a blog post about reverse engineering of the bluetooth protocol of Sony cameras:
 https://gregleeds.com/reverse-engineering-sony-camera-bluetooth/
 
 ---
 
-# ✔ PWA (https://maxhbr.github.io/zephyr-rail/)
+<div class="faded">
 
-<style>
+# ✔ Zephyr [SMF](https://docs.zephyrproject.org/latest/services/smf/index.html#state-machine-framework)
+
+# ✔ [Zephyr bus (zbus)](https://docs.zephyrproject.org/latest/services/zbus/index.html#zephyr-bus-zbus)
+
+# ✔ Zephyr [Shell](https://docs.zephyrproject.org/latest/services/shell/index.html#shell)
+
+# ✔ DTS + [Native simulator](https://docs.zephyrproject.org/latest/boards/native/native_sim/doc/index.html#native_sim)
+
+# ✔ Zephyr Drivers
+
+</div>
+
+# ✔ Bluetooth + PWA
+
+---
+
+## PWA (https://maxhbr.github.io/zephyr-rail/)
+
+<style scoped>
     #wrap { width: 100%; height: 420px; padding: 0; overflow: hidden; }
 
     #frame { width:150%; height:150%; border:1px solid #ccc; border-radius:6px; }
@@ -161,6 +316,54 @@ https://gregleeds.com/reverse-engineering-sony-camera-bluetooth/
 
 <div id=wrap>
 <iframe src="https://maxhbr.github.io/zephyr-rail/#demo" title="Zephyr Rail demo" id="frame"></iframe>
+</div>
+
+---
+
+<div class="faded">
+
+# ✔ Zephyr [SMF](https://docs.zephyrproject.org/latest/services/smf/index.html#state-machine-framework)
+
+# ✔ [Zephyr bus (zbus)](https://docs.zephyrproject.org/latest/services/zbus/index.html#zephyr-bus-zbus)
+
+# ✔ Zephyr [Shell](https://docs.zephyrproject.org/latest/services/shell/index.html#shell)
+
+# ✔ DTS + [Native simulator](https://docs.zephyrproject.org/latest/boards/native/native_sim/doc/index.html#native_sim)
+
+# ✔ Zephyr Drivers
+
+# ✔ Bluetooth + PWA
+
+</div>
+
+# ✔ Supported on NixOS
+
+This Project is developed with NixOS Support using [github.com/nix-community/zephyr-nix](https://github.com/nix-community/zephyr-nix). This is providing a development and build environment.
+
+---
+layout: two-cols
+---
+
+# ✔ Zephyr [SMF](https://docs.zephyrproject.org/latest/services/smf/index.html#state-machine-framework)
+
+# ✔ [Zephyr bus (zbus)](https://docs.zephyrproject.org/latest/services/zbus/index.html#zephyr-bus-zbus)
+
+# ✔ Zephyr [Shell](https://docs.zephyrproject.org/latest/services/shell/index.html#shell)
+
+# ✔ DTS + [Native simulator](https://docs.zephyrproject.org/latest/boards/native/native_sim/doc/index.html#native_sim)
+
+# ✔ Zephyr Drivers
+
+# ✔ Bluetooth + PWA
+
+# ✔ Supported on NixOS
+
+# ✔ ...
+
+::right::
+
+<div class="h-full flex items-center justify-center">
+  <img src="./assets/zephyr-logo.png" alt="Zephyr logo" class="max-h-70 m-auto">
 </div>
 
 ---
