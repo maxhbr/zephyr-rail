@@ -1,6 +1,8 @@
 ---
 theme: seriph
 title: Zephyr Rail
+layout: cover
+background: /assets/Goat_willow_male_catkins.crop.1080p.jpg
 class: text-center
 preload: true
 ---
