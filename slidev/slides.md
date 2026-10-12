@@ -23,11 +23,9 @@ layout: fact
 
 ## Why is that hard?
 
-The depth of field of Mitutoyo M Plan Apo objectives:
-
 <style scoped>
   table {
-    width: 40%;
+    width: 60%;
     margin: auto;
     border-collapse: separate;
     border-spacing: 0;
@@ -49,9 +47,9 @@ The depth of field of Mitutoyo M Plan Apo objectives:
   tbody tr:nth-child(even) {
     background: rgba(93, 131, 146, 0.08);
   }
-  tbody tr:last-child {
+  /* tbody tr:last-child {
     font-weight: bold;
-  }
+  } */
 </style>
 
 <table>
@@ -59,12 +57,13 @@ The depth of field of Mitutoyo M Plan Apo objectives:
     <tr><th>Objective</th><th>Depth of field</th></tr>
   </thead>
   <tbody>
+    <tr><td>1:1 Macro Lens @ f8</td><td>±480 µm</td></tr>
     <tr v-click><td>1×</td><td>±440 µm</td></tr>
     <tr v-click><td>10×</td><td>±3.5 µm</td></tr>
-    <tr v-click><td>20×</td><td>±1.6 µm</td></tr>
     <tr v-click><td>50×</td><td>±0.9 µm</td></tr>
   </tbody>
 </table>
+* The depth of field of Mitutoyo M Plan Apo objectives
 
 ---
 hide: true
