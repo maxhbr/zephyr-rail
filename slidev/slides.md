@@ -296,6 +296,8 @@ layout: two-cols
 
 # ✔ Bluetooth + PWA
 
+A Progressive Web App is used to control the rail.
+
 ::right::
 
 <div class="h-full flex flex-col items-center justify-center gap-4">
@@ -412,14 +414,19 @@ layout: two-cols
 ![rail2](./assets/rail-2.png)
 
 ---
+hide: true
+---
 
 # In Action
 
 ![rail2](./assets/setup.jpeg)
+
 ---
 layout: image
 image: ./assets/Goat_willow_male_catkins.about_1.jpg
 ---
+
+<h1 style="display: inline-block; color: black; background: rgba(255, 255, 255, 0.85); padding: 0.2em 0.5em; border-radius: 0.25em;">Example: Goat willow male catkins</h1>
 
 ---
 layout: image
