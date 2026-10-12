@@ -416,3 +416,22 @@ layout: two-cols
 # In Action
 
 ![rail2](./assets/setup.jpeg)
+---
+layout: image
+image: ./assets/Goat_willow_male_catkins.about_1.jpg
+---
+
+---
+layout: image
+image: ./assets/Goat_willow_male_catkins.about_2.jpg
+---
+
+---
+layout: image
+image: ./assets/Goat_willow_male_catkins.1080p.jpg
+---
+
+---
+layout: image
+image: ./assets/Goat_willow_male_catkins.crop.1080p.jpg
+---
