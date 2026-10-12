@@ -57,10 +57,10 @@ layout: fact
     <tr><th>Objective</th><th>Depth of field</th></tr>
   </thead>
   <tbody>
-    <tr><td>1:1 Macro Lens @ f8</td><td>±480 µm</td></tr>
-    <tr v-click><td>1×</td><td>±440 µm</td></tr>
-    <tr v-click><td>10×</td><td>±3.5 µm</td></tr>
-    <tr v-click><td>50×</td><td>±0.9 µm</td></tr>
+    <tr><td>1:1 Macro Lens @ f/8</td><td>±480 µm</td></tr>
+    <tr v-click><td>Microscope 1×</td><td>±440 µm</td></tr>
+    <tr v-click><td>Microscope 10×</td><td>±3.5 µm</td></tr>
+    <tr v-click><td>Microscope 50×</td><td>±0.9 µm</td></tr>
   </tbody>
 </table>
 * The depth of field of Mitutoyo M Plan Apo objectives
@@ -275,6 +275,8 @@ Based on a blog post about reverse engineering of the bluetooth protocol of Sony
 https://gregleeds.com/reverse-engineering-sony-camera-bluetooth/
 
 ---
+layout: two-cols
+---
 
 <div class="faded">
 
@@ -291,6 +293,34 @@ https://gregleeds.com/reverse-engineering-sony-camera-bluetooth/
 </div>
 
 # ✔ Bluetooth + PWA
+
+::right::
+
+<div class="h-full flex flex-col items-center justify-center gap-4">
+  <div class="flex items-center gap-3 w-full justify-center">
+    <div class="px-4 py-3 rounded-xl border-2 border-[#5d8392] text-sm text-center leading-tight">
+      <div class="font-bold">Phone</div>
+      <div class="opacity-60 text-xs">PWA</div>
+    </div>
+    <div class="flex flex-col items-center">
+      <div class="text-xl text-[#5d8392]">⇄</div>
+      <div class="text-[10px] opacity-60">BLE</div>
+    </div>
+    <div class="px-4 py-3 rounded-xl bg-[#5d8392] text-white text-sm text-center leading-tight">
+      <div class="font-bold">Zephyr Rail</div>
+      <div class="opacity-80 text-xs">MCU</div>
+    </div>
+    <div class="flex flex-col items-center">
+      <div class="text-xl text-[#5d8392]">⇄</div>
+      <div class="text-[10px] opacity-60">BLE</div>
+    </div>
+    <div class="px-4 py-3 rounded-xl border-2 border-[#5d8392] text-sm text-center leading-tight">
+      <div class="font-bold">Camera</div>
+      <div class="opacity-60 text-xs">Sony</div>
+    </div>
+  </div>
+  <p style="opacity: 0.7; font-size: 0.8rem; margin: 0">PWA controls the rail and triggers the camera via the MCU</p>
+</div>
 
 ---
 
