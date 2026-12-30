@@ -13,6 +13,7 @@ software side can start.
 | Dev board (MCU) | **Undecided.** Candidates are collected below; the driver wiring is kept MCU-agnostic on purpose |
 | Hardware split | **Two boards**: a *driver board* (TMC, motor supply, 5 V converter) and an *MCU board* (dev board + Bluetooth), joined by one cable carrying 5 V and data |
 | Build style | Hand-soldered on dev boards / breakout boards first; custom PCBs may be ordered later |
+| MCU board connector | **XIAO shields**: the MCU board is a XIAO on a shield PCB that carries the cable header; the TMC connection is defined once as a Zephyr shield (`tmc5160_rail`) and works for XIAO nRF54L15, XIAO BLE and XIAO ESP32S3 |
 
 This replaces the current chain MCU → ULN2003A level shifter → integrated
 closed-loop driver (`ENA`/`DIR`/`PUL`, see
@@ -81,9 +82,8 @@ Points to settle for the cable:
 - **Logic level reference.** The TMC's inputs and outputs follow `VCC_IO`.
   On the BOB, `VCC_IO` is a free header pin (left pin 1) that the user wires
   to 3.3 V or 5 V, so send the MCU board's 3.3 V over the cable (pin 13) to
-  it; the SPI levels then match the MCU without a level shifter. Note that
-  the chip's own `5V_OUT` (left pin 2) sits next to it on the header: do not
-  connect the two, and do not feed 5 V into `VCC_IO` when the MCU is 3.3 V.
+  it; the SPI levels then match the MCU without a level shifter. Do not feed
+  5 V into `VCC_IO` when the MCU is 3.3 V.
 - **Mode and clock stay on the driver board.** The SPI-vs-STEP/DIR choice is
   the R1/R2 solder option; the internal clock is chosen by the `CLK16`-to-GND
   solder option. Neither goes over the cable. (The chip's `SD_MODE` and
@@ -113,7 +113,119 @@ Points to settle for the cable:
 - Same connector and pinout on both, so the later custom PCBs can keep the
   cable unchanged.
 
-## What the TMC5160 is
+## Wiring the XIAO to the driver board
+
+The MCU board is a XIAO plugged into a shield PCB (hand-soldered perfboard
+with two rows of pin sockets on the XIAO 7+7 pin, 2.54 mm layout). The
+shield only routes pins: it carries the 2x7 cable header from the table
+above, nothing else is needed on it for the first version.
+
+### XIAO pin assignment
+
+Pins follow the Zephyr `seeed,xiao-gpio` connector numbering (`D0`…`D10`)
+and its `xiao_spi` alias, so the same assignment is valid for the XIAO
+nRF54L15, the XIAO BLE and the XIAO ESP32S3 (the SPI controller behind
+`xiao_spi` differs per board, the header pins do not).
+
+| XIAO pin | Signal to driver board | BOB pin | Notes |
+| --- | --- | --- | --- |
+| `5V` | `+5V` in (from the driver board) | — | powers the XIAO over the cable |
+| `GND` | `GND` | left 2, 7; right 13, 18 | common ground for both boards |
+| `3V3` | `+3V3` out | left 1 (`VCC_IO`) | sets the logic level of the TMC to 3.3 V |
+| `D8` | `SCK` | left 4 | Zephyr `xiao_spi` SCK |
+| `D9` | `SDO` | left 6 | Zephyr `xiao_spi` MISO |
+| `D10` | `SDI` | left 5 | Zephyr `xiao_spi` MOSI |
+| `D3` | `CSN` | left 3 | chip select, active low |
+| `D4` | `DRV_ENN` | left 9 | low = driver enabled |
+| `D5` | `DIAG0` | right 19 | interrupt "position reached" / stall; optional, leave open until used |
+| `D0`, `D1` | not connected | — | keep free for the UART console and future use |
+
+The `D0`…`D10` names are the ones printed on the XIAO module itself; the
+SPI role of `D8`/`D9`/`D10` is fixed by the Zephyr board files of all three
+XIAO boards (`xiao_spi`), so the shield works unchanged on each. The pins
+used here do not overlap with the step/dir pins (`D3`/`D4`/`D5`) of the old
+`gpio_stepper_rail` shield, which is replaced by this one.
+
+Unconnected on the BOB: `CLK16` (left 8) is tied to `GND` on the driver
+board for the internal clock; `REFL`/`REFR` (left 10/11), `ENCA`/`ENCB`/
+`ENCN` (right 20…22) and `DIAG0` stay free unless an endstop is added. The
+chip's `5V_OUT` is not on the BOB header (the internal regulator only feeds
+the onboard LED), so there is nothing to miswire there.
+
+### Driver board side
+
+| BOB header | Connect to |
+| --- | --- |
+| left 1 `VCC_IO` | `+3V3` from the cable |
+| left 2, 7 `GND`; right 13, 18 `GND` | `GND` from the cable and from the supply |
+| left 3 `CSN`, 4 `SCK`, 5 `SDI`, 6 `SDO` | SPI signals from the cable |
+| left 8 `CLK16` | `GND` (solder option on the BOB, internal clock) |
+| left 9 `DRV_ENN` | `EN` from the cable |
+| left 10, 11 `REFL`, `REFR` | leave open (no endstop in the first version) |
+| right 12 `VS` | motor supply (24 V) plus, with the 150 µF low-ESR capacitor to `GND` next to it |
+| right 13, 18 `GND` | motor supply minus |
+| right 14/15 `B2`/`B1` | motor coil B |
+| right 16/17 `A2`/`A1` | motor coil A |
+| right 19 `DIAG0` | `DIAG0` from the cable (optional) |
+| right 20…22 `ENCA`, `ENCB`, `ENCN` | leave open (no encoder) |
+
+### First power-up checklist
+
+1. Continuity from XIAO `GND` to BOB `GND`, XIAO `3V3` to BOB `VCC_IO`
+   (left 1), and no short between `+3V3` and `GND`.
+2. Mode solder option in the SPI position (R2 fitted, R1 not fitted).
+3. Motor coils connected before power-up (the driver must not run into an
+   open coil), motor supply at 24 V, current limit of the supply set if it
+   has one.
+4. Power the driver board first without the XIAO: the blue LED on the BOB
+   lights, the chip stays cold. Then plug in the cable and start the
+   firmware.
+
+### Zephyr shield
+
+The connection is described once as a shield so that the firmware does not
+hardcode pin numbers:
+
+```
+app/boards/shields/tmc5160_rail/
+  shield.yml              name, vendor, supported features (gpio, spi)
+  Kconfig.shield          config SHIELD_TMC5160_RAIL
+  Kconfig.defconfig       enable CONFIG_SPI and CONFIG_STEPPER_ADI_TMC51XX
+  tmc5160_rail.overlay    the stepper node below
+```
+
+`tmc5160_rail.overlay` (sketch; the binding follows the driver option chosen
+in the "Driver approach" section):
+
+```
+/ {
+    tmc5160: stepper_motor@0 {
+        compatible = "adi,tmc51xx";
+        status = "okay";
+        spi-max-frequency = <DT_FREQ_M(4)>;
+        reg = <0>;
+        diag0-gpios = <&xiao_d 5 GPIO_ACTIVE_HIGH>;
+        clock-frequency = <12000000>;   /* internal clock: confirm from the chip datasheet */
+        micro-step-res = <256>;
+        en-gpios = <&xiao_d 4 GPIO_ACTIVE_LOW>;
+        /* ramp generator and current settings from the decisions above */
+    };
+};
+
+&xiao_spi {
+    status = "okay";
+    cs-gpios = <&xiao_d 3 GPIO_ACTIVE_LOW>;
+    tmc5160: stepper_motor@0 { };
+};
+```
+
+Build with the shield, e.g.
+`west build -b xiao_nrf54l15_nrf54l15_cpuapp --shield tmc5160_rail app`.
+The `en-gpios`, `diag0-gpios` and the `cs-gpios` of the `xiao_spi` node
+replace the step/dir pins of the `gpio_stepper_rail` shield; the
+`StepperWithTarget` node name stays `stepper_motor`, so `app/src/main.cpp`
+finds the device as before.
+
 
 - Bipolar stepper driver **and** motion controller in one chip (external
   MOSFETs for the two H-bridges are on the BOB).
@@ -139,7 +251,7 @@ Points to settle for the cable:
   **9…36 V** (limited by the MOSFETs, not by the chip), **2.8 A RMS / 3.1 A
   peak** per phase, 75 mΩ sense resistors (V1.2), two rows of 11 pins on a
   0.1" (2.54 mm) grid, 1.5" × 1.1" board, an optional 150 µF low-ESR
-  capacitor on `+VM`, and a blue LED on `5V_OUT`/`VCC_IO`.
+  capacitor on `+VM`, and a blue LED.
 - Clock: the chip's internal clock is selected by pulling `CLK16` (left
   header pin 8) to GND. The BOB has no crystal; the layout data shows a solder
   option for this. With the internal clock the SPI rate and the velocity
@@ -367,6 +479,9 @@ hand-soldered prototyping board. Define the TMC connection once as a shield
 (`app/boards/shields/tmc5160_rail`, uses `xiao_spi` = D8/D9/D10 plus D3/D4
 for `EN`/`DIAG0`), so the same overlay serves both XIAO boards and the DK
 (with its Arduino-header mapping).
+
+- [x] **MCU board connector:** XIAO shields (see "Wiring the XIAO to the
+      driver board").
 
 ## Open questions
 

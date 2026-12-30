@@ -26,7 +26,7 @@ Download it into this directory and delete this section once it is here.
 | Supply `VS` (right pin 12) | 9…36 V, limited by the MOSFETs (AO4882) |
 | Phase current | 2.8 A RMS continuous, 3.1 A peak |
 | Sense resistors | 75 mΩ (V1.2; V1.1 had another value) |
-| Logic supply `VCC_IO` (left pin 1) | 3.3 V or 5 V, wired by the user; chip's own `5V_OUT` on left pin 2 |
+| Logic supply `VCC_IO` (left pin 1) | 3.3 V or 5 V, wired by the user (left pin 2 next to it is `GND`) |
 | Configuration | SPI (`CSN`, `SCK`, `SDI`, `SDO` = left pins 3…6); `SCK` "up to 6 MHz with external CLK" |
 | Mode | Solder option: R2 = internal ramp generator over SPI (default), R1 = STEP/DIR (`STEP` = `REFL`, `DIR` = `REFR`) |
 | Clock | `CLK16` (left pin 8) pulled to GND = internal clock; no crystal on the BOB |
