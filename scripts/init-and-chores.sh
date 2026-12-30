@@ -86,6 +86,31 @@ EOF
     compare_and_replace_generated_and_old app/.tmp.west.yml app/west.yml
 }
 
+# Install a portable pre-commit hook when the existing one is missing or
+# points at a store path that no longer exists. A working hook (for example
+# the one installed by nix develop) is left alone.
+install_portable_pre_commit_hook() {
+    local hook=".git/hooks/pre-commit"
+    local stub="scripts/portable-pre-commit-hook.sh"
+    local interpreter
+
+    if [[ -x $hook ]]; then
+        interpreter=$(head -n 1 "$hook" | sed -e 's/^#!//' -e 's/ .*//')
+        if [[ $interpreter == /nix/store/* && ! -x $interpreter ]]; then
+            echo "INFO: $hook points at missing $interpreter, replacing it"
+        else
+            echo "INFO: $hook is installed and working"
+            return
+        fi
+    else
+        echo "INFO: Installing $hook"
+    fi
+
+    mkdir -p .git/hooks
+    cp "$stub" "$hook"
+    chmod +x "$hook"
+}
+
 west_init_once() {
     if [ ! -d .west ]; then
         echo "INFO: Initializing west"
@@ -147,6 +172,8 @@ main() {
         echo "ERROR: west.yml was out of sync"
         exit 1
     fi
+
+    install_portable_pre_commit_hook
 
     west_init_once
     west_update_if_was_not_updated_already_today "$remote/$name/$ref"

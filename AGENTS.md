@@ -89,7 +89,7 @@ Logging is enabled via `CONFIG_LOG=y` in `app/prj.conf`. Use shell for runtime d
 
 C++ sources follow clang-format via pre-commit; keep 2-space indents, PascalCase classes (`StateMachine`), and snake_case helpers. Mirror header/source names inside `app/src`, and prefer Zephyr-style prefixes (`k`, `CONFIG_`, `BT_`). Shell scripts must satisfy `shellcheck`, `.nix` files run through `nixfmt`, and typo checks rely on `_typos.toml`. Run `pre-commit run --all-files` before pushing.
 
-Pre-commit hooks are provided via Nix and symlinked from `/nix/store`. The config includes checks for C++ formatting, shell scripts, and Nix files.
+Pre-commit hooks are installed by `nix develop` (which hardcodes the current `/nix/store` paths) and by `nix run .#init` (which installs the portable `scripts/portable-pre-commit-hook.sh` that resolves pre-commit through the flake). After a lock bump or garbage collection breaks a commit with `cannot exec '.git/hooks/pre-commit'`, rerun `nix run .#init` to repair the hook. The config includes checks for C++ formatting, shell scripts, and Nix files.
 
 ## Testing Guidelines
 
