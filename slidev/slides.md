@@ -247,8 +247,11 @@ image: assets/pcb.jpeg
 
 Since 4.0.0, Zephyr has a [stepper driver API](https://docs.zephyrproject.org/latest/hardware/peripherals/stepper.html#steppers)
 
+<div class="faded">
 
 The 3.3V logic is shifted to 5V via an ULN2003A.
+
+</div>
 
 ---
 layout: image-right
@@ -273,8 +276,12 @@ image: assets/pairing.jpeg
 
 Controlling the Camera via Bluetooth
 
+<div class="faded">
+
 Based on a blog post about reverse engineering of the bluetooth protocol of Sony cameras:
 https://gregleeds.com/reverse-engineering-sony-camera-bluetooth/
+
+</div>
 
 ---
 layout: two-cols
