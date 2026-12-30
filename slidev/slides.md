@@ -407,18 +407,28 @@ layout: two-cols
 </div>
 
 ---
-
-# Software for focus stacking
-- [github.com/maxhbr/myphoto](https://github.com/maxhbr/myphoto)
-- [github.com/jackmitch/hugin](https://github.com/jackmitch/hugin) and  [github.com/jackmitch/enblend-enfuse](https://github.com/jackmitch/enblend-enfuse)
-- [github.com/PetteriAimonen/focus-stack](https://github.com/PetteriAimonen/focus-stack)
-
+hide: true
 ---
 
 # Hardware and 3D Printing
 
 <!-- ![rail1](./assets/rail-1.png) -->
 ![rail2](./assets/rail-2.png)
+
+---
+hide: true
+---
+
+<div class="faded">
+
+# Hardware and 3D Printing
+
+</div>
+
+# Software for focus stacking
+- [github.com/maxhbr/myphoto](https://github.com/maxhbr/myphoto)
+- [github.com/jackmitch/hugin](https://github.com/jackmitch/hugin) and  [github.com/jackmitch/enblend-enfuse](https://github.com/jackmitch/enblend-enfuse)
+- [github.com/PetteriAimonen/focus-stack](https://github.com/PetteriAimonen/focus-stack)
 
 ---
 hide: true
