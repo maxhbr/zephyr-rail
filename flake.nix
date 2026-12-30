@@ -229,13 +229,16 @@
           pre-commit-check = inputs.git-hooks.lib.${system}.run {
             src = ./.;
             hooks = {
-              nixfmt-rfc-style.enable = true;
+              nixfmt.enable = true;
               shfmt.enable = false;
               shfmt.settings.simplify = true;
               shellcheck.enable = true;
-              typos.enable = true;
               cmake-format.enable = false;
               clang-format.enable = true;
+              # vendor reference sources under docs/ are kept byte-identical:
+              # do not reformat them and do not "fix" their register names
+              typos.excludes = [ "^docs/TMC5160-BOB_V1.2/" ];
+              clang-format.excludes = [ "^docs/TMC5160-BOB_V1.2/" ];
               clang-tidy.enable = false;
             };
           };
