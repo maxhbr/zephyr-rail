@@ -35,6 +35,7 @@ compatible: "simple-stepper"
 include:
   - name: stepper-controller.yaml
   - name: step-dir-timing.yaml
+  - name: rail-mechanics.yaml
 
 properties:
   invert-pins:

@@ -27,9 +27,9 @@ static StepperWithTarget *init_stepper(void) {
 
   LOG_INF("Stepper device is ready");
 
-  uint32_t micro_step_res = DT_PROP(STEPPER_NODE, micro_step_res);
-
-  static StepperWithTarget stepper(stepper_dev, 1, 200 * micro_step_res);
+  static StepperWithTarget stepper(stepper_dev, DT_PROP(STEPPER_NODE, pitch_mm),
+                                   DT_PROP(STEPPER_NODE, full_steps_per_rev) *
+                                       DT_PROP(STEPPER_NODE, micro_step_res));
 
   ret = stepper.enable();
   if (ret < 0) {
