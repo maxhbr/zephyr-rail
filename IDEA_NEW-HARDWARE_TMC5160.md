@@ -1,6 +1,7 @@
 # IDEA: new rail hardware with a TMC5160-BOB V1.2 driver
 
-Status: **idea, nothing implemented yet.** This file records what is decided,
+Status: **first firmware support exists, not yet tried on the hardware** (see
+"Zephyr shield"). This file records what is decided,
 what is known about the driver, and what still has to be decided before the
 software side can start.
 
@@ -137,14 +138,15 @@ nRF54L15, the XIAO BLE and the XIAO ESP32S3 (the SPI controller behind
 | `D10` | `SDI` | left 5 | Zephyr `xiao_spi` MOSI |
 | `D3` | `CSN` | left 3 | chip select, active low |
 | `D4` | `DRV_ENN` | left 9 | low = driver enabled |
-| `D5` | `DIAG0` | right 19 | interrupt "position reached" / stall; optional, leave open until used |
+| `D5` | `DIAG0` | right 19 | optional, not used by the firmware yet (it polls the chip) |
 | `D0`, `D1` | not connected | — | keep free for the UART console and future use |
 
 The `D0`…`D10` names are the ones printed on the XIAO module itself; the
 SPI role of `D8`/`D9`/`D10` is fixed by the Zephyr board files of all three
 XIAO boards (`xiao_spi`), so the shield works unchanged on each. The pins
-used here do not overlap with the step/dir pins (`D3`/`D4`/`D5`) of the old
-`gpio_stepper_rail` shield, which is replaced by this one.
+used for `CSN`, `DRV_ENN` and `DIAG0` are the same ones (`D3`/`D4`/`D5`) which
+the `gpio_stepper_rail` shield uses for step/dir/enable, so a XIAO needs the
+firmware that matches its wiring.
 
 Unconnected on the BOB: `CLK16` (left 8) is tied to `GND` on the driver
 board for the internal clock; `REFL`/`REFR` (left 10/11), `ENCA`/`ENCB`/
@@ -183,49 +185,21 @@ the onboard LED), so there is nothing to miswire there.
 
 ### Zephyr shield
 
-The connection is described once as a shield so that the firmware does not
-hardcode pin numbers:
+**Implemented**, so far only built for the XIAO BLE and tested against an
+emulated chip:
 
-```
-app/boards/shields/tmc5160_rail/
-  shield.yml              name, vendor, supported features (gpio, spi)
-  Kconfig.shield          config SHIELD_TMC5160_RAIL
-  Kconfig.defconfig       enable CONFIG_SPI and CONFIG_STEPPER_ADI_TMC51XX
-  tmc5160_rail.overlay    the stepper node below
-```
+- `app/boards/shields/tmc5160_rail/`: the wiring above plus motor, currents and
+  acceleration, all as devicetree properties.
+- `lib/stepper_with_target/drivers/stepper/tmc5160.c` with the binding
+  `adi,tmc5160`: a local driver. Zephyr's `adi,tmc51xx` has the same motion
+  registers, but it does not drive `DRV_ENN`, does not set `GLOBAL_SCALER`, has
+  no `set_microstep_interval()` and leaves `VMAX` at 0 after `stop()`.
+- `app/tests/tmc5160/`: tests of the driver on `native_sim`.
 
-`tmc5160_rail.overlay` (sketch; the binding follows the driver option chosen
-in the "Driver approach" section):
+Build it in `app/` with `west-xiao_ble-tmc5160-build`, or build and flash with
+`./flash-xiao-ble.sh tmc5160`. The `gpio_stepper_rail` commands are unchanged.
 
-```
-/ {
-    tmc5160: stepper_motor@0 {
-        compatible = "adi,tmc51xx";
-        status = "okay";
-        spi-max-frequency = <DT_FREQ_M(4)>;
-        reg = <0>;
-        diag0-gpios = <&xiao_d 5 GPIO_ACTIVE_HIGH>;
-        clock-frequency = <12000000>;   /* internal clock: confirm from the chip datasheet */
-        micro-step-res = <256>;
-        en-gpios = <&xiao_d 4 GPIO_ACTIVE_LOW>;
-        /* ramp generator and current settings from the decisions above */
-    };
-};
-
-&xiao_spi {
-    status = "okay";
-    cs-gpios = <&xiao_d 3 GPIO_ACTIVE_LOW>;
-    tmc5160: stepper_motor@0 { };
-};
-```
-
-Build with the shield, e.g.
-`west build -b xiao_nrf54l15_nrf54l15_cpuapp --shield tmc5160_rail app`.
-The `en-gpios`, `diag0-gpios` and the `cs-gpios` of the `xiao_spi` node
-replace the step/dir pins of the `gpio_stepper_rail` shield; the
-`StepperWithTarget` node name stays `stepper_motor`, so `app/src/main.cpp`
-finds the device as before.
-
+## What the TMC5160 is
 
 - Bipolar stepper driver **and** motion controller in one chip (external
   MOSFETs for the two H-bridges are on the BOB).
@@ -243,7 +217,7 @@ finds the device as before.
     inputs `REFL`/`REFR`, StallGuard2 sensorless load detection, stealthChop
     (quiet, current PWM) and spreadCycle (high torque) chopper modes.
 - SPI: 40-bit frames (`1 write bit | 7 address bits | 32 data bits`), SPI mode
-  0. The chip returns a status byte with every transfer. The BOB datasheet
+  3. The chip returns a status byte with every transfer. The BOB datasheet
   lists `SCK` as "up to 6 MHz with external CLK", i.e. less on the internal
   clock. Zephyr's `adi,tmc51xx` binding example uses 8 MHz, so cap the bus at
   4 MHz until the chip datasheet has been checked (not in `docs/` yet).
