@@ -260,6 +260,7 @@
               shfmt.enable = false;
               shfmt.settings.simplify = true;
               shellcheck.enable = true;
+              typos.enable = true;
               cmake-format.enable = false;
               clang-format.enable = true;
               # vendor reference sources under docs/ are kept byte-identical:
