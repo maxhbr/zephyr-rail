@@ -9,3 +9,13 @@ config SIMPLE_STEPPER
 	  Enable support for simple step/direction/enable stepper motor drivers.
 	  This driver provides basic control using three GPIO pins: step, direction,
 	  and enable.
+
+config TMC5160_STEPPER
+	bool "TMC5160 stepper driver (SPI, internal ramp generator)"
+	default y
+	depends on DT_HAS_ADI_TMC5160_ENABLED
+	select GPIO
+	select SPI
+	help
+	  Enable support for the TMC5160 with its internal motion controller,
+	  controlled over SPI.

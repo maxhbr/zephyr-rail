@@ -16,6 +16,12 @@ if(CONFIG_SIMPLE_STEPPER)
     )
 endif()
 
+if(CONFIG_TMC5160_STEPPER)
+    target_sources(stepper_with_target PRIVATE
+        drivers/stepper/tmc5160.c
+    )
+endif()
+
 target_include_directories(stepper_with_target PUBLIC
     include
 )
@@ -29,6 +35,9 @@ target_compile_options(stepper_with_target PRIVATE
 
 # Link with Zephyr kernel for access to Zephyr APIs
 target_link_libraries(stepper_with_target PUBLIC zephyr_interface)
+
+# Kernel headers include generated ones, which have to exist first
+add_dependencies(stepper_with_target zephyr_generated_headers)
 
 # Add DTS bindings to the global DTS path for Zephyr
 list(APPEND DTS_ROOT ${CMAKE_CURRENT_SOURCE_DIR})

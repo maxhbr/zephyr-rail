@@ -1,0 +1,32 @@
+/*
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+#include <zephyr/dt-bindings/gpio/gpio.h>
+#include <freq.h>
+
+/ {
+	test_spi: spi@7e570000 {
+		compatible = "zephyr,spi-emul-controller";
+		reg = <0x7e570000 0x1000>;
+		#address-cells = <1>;
+		#size-cells = <0>;
+		clock-frequency = <DT_FREQ_M(4)>;
+		status = "okay";
+
+		stepper_motor: tmc5160@0 {
+			compatible = "adi,tmc5160";
+			reg = <0>;
+			spi-max-frequency = <DT_FREQ_M(1)>;
+			en-gpios = <&gpio0 4 GPIO_ACTIVE_LOW>;
+			full-steps-per-rev = <400>;
+			micro-step-res = <256>;
+			pitch-mm = <1>;
+			sense-resistor-micro-ohms = <75000>;
+			run-current-milliamp = <1000>;
+			hold-current-milliamp = <500>;
+			acceleration = <65000>;
+			stealth-chop;
+		};
+	};
+};

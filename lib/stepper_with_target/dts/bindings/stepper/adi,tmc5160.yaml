@@ -1,0 +1,76 @@
+# SPDX-License-Identifier: Apache-2.0
+
+description: |
+  Analog Devices / Trinamic TMC5160 stepper driver, controlled over SPI with its
+  internal ramp generator (SD_MODE = 0, SPI_MODE = 1).
+
+  The chip generates the motion itself: it is given a target position and
+  reports the actual one, no step pulses are needed.
+
+  Example:
+    &spi2 {
+      cs-gpios = <&gpio0 29 GPIO_ACTIVE_LOW>;
+
+      stepper_motor: tmc5160@0 {
+        compatible = "adi,tmc5160";
+        reg = <0>;
+        spi-max-frequency = <DT_FREQ_M(1)>;
+        en-gpios = <&gpio0 4 GPIO_ACTIVE_LOW>;
+        micro-step-res = <256>;
+        full-steps-per-rev = <400>;
+        sense-resistor-micro-ohms = <75000>;
+        run-current-milliamp = <1000>;
+        hold-current-milliamp = <500>;
+        acceleration = <65000>;
+        stealth-chop;
+      };
+    };
+
+compatible: "adi,tmc5160"
+
+include:
+  - name: spi-device.yaml
+  - name: stepper-controller.yaml
+    property-allowlist:
+      - micro-step-res
+      - en-gpios
+      - invert-direction
+  - name: rail-mechanics.yaml
+
+properties:
+  en-gpios:
+    description: |
+      GPIO connected to DRV_ENN. The pin is low active, use GPIO_ACTIVE_LOW.
+
+  clock-frequency:
+    type: int
+    default: 12000000
+    description: |
+      Clock of the chip in Hz. The default is the nominal frequency of the
+      internal oscillator, which is used when CLK is tied to GND. It scales
+      velocity and acceleration, but does not affect positions.
+
+  sense-resistor-micro-ohms:
+    type: int
+    required: true
+    description: Sense resistor per phase, 75000 on the TMC5160-BOB V1.2.
+
+  run-current-milliamp:
+    type: int
+    required: true
+    description: Motor current while moving, RMS per phase.
+
+  hold-current-milliamp:
+    type: int
+    required: true
+    description: Motor current at standstill, RMS per phase.
+
+  acceleration:
+    type: int
+    required: true
+    description: Acceleration and deceleration in microsteps / s^2.
+
+  stealth-chop:
+    type: boolean
+    description: |
+      Use the quiet StealthChop voltage PWM mode instead of SpreadCycle.
