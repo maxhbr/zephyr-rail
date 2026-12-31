@@ -3,10 +3,13 @@ set -euo pipefail
 
 cd "$(dirname "$0")"
 
+# usage: flash-xiao-ble.sh [tmc5160]
+name="xiao_ble${1:+-$1}"
+
 flash() {
     local label=XIAO-SENSE
     local dev=/dev/disk/by-label/"$label"
-    local firmware="./builds/xiao_ble/zephyr/zephyr.uf2"
+    local firmware="./builds/$name/zephyr/zephyr.uf2"
 
     echo "waiting for $dev"
     while sleep 1; do
@@ -21,5 +24,5 @@ flash() {
     done
 }
 
-west-xiao_ble-build
+"west-$name-build"
 flash

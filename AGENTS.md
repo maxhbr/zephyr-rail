@@ -37,6 +37,7 @@ Prefer these commands over generic west calls - they automatically apply board-s
 **In `nix develop` shell** (cd into `app` first, then use):
 - `west-xiao_nrf54l15_nrf54l15_cpuapp-build` / `west-xiao_nrf54l15_nrf54l15_cpuapp-build-and-flash`
 - `west-xiao_ble-build` / `west-xiao_ble-build-and-flash`
+- `west-xiao_ble-tmc5160-build` / `west-xiao_ble-tmc5160-build-and-flash` (rail with the TMC5160)
 - `west-xiao_esp32s3_esp32s3_procpu-build` / `west-xiao_esp32s3_esp32s3_procpu-build-and-flash`
 - `west-xiao_esp32c6_esp32c6_hpcore-build` / `west-xiao_esp32c6_esp32c6_hpcore-build-and-flash`
 - `west-nrf54l15dk_nrf54l15_cpuapp-build` / `west-nrf54l15dk_nrf54l15_cpuapp-build-and-flash`
@@ -59,6 +60,8 @@ All board overlays are in `app/boards/`. Shield definitions are in `app/boards/s
 - `native_sim` - For unit tests without hardware
 
 The `gpio_stepper_rail` shield defines the stepper motor interface using the XIAO gpio connector pins (D3, D4, D5).
+
+The `tmc5160_rail` shield is the alternative for the rail with a TMC5160-BOB on SPI (D3 CSN, D4 DRV_ENN, D8-D10 SPI). Both shields provide the `stepper_motor` node, use exactly one of them.
 
 ## Bluetooth Workflow
 

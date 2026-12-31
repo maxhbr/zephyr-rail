@@ -43,6 +43,21 @@ let
       ]
       ++ args
     );
+  # the same board, but wired to other hardware: gets its own build directory
+  mkWestBuildBoardVariantCommand =
+    board: variant: cmdAppendix: args:
+    let
+      name = "${lib.replaceStrings [ "/" ] [ "_" ] board}-${variant}";
+    in
+    mkWestBuildCommand "${name}-build${cmdAppendix}" (
+      [
+        "--build-dir"
+        "builds/${name}"
+        "-b"
+        board
+      ]
+      ++ args
+    );
 in
 [
   (pkgs.writeShellScriptBin "west-build-for-board" ''
@@ -70,6 +85,16 @@ in
   (mkWestBuildBoardCommand "xiao_ble" "-and-flash" [
     "--shield"
     "gpio_stepper_rail"
+    "-t"
+    "flash"
+  ])
+  (mkWestBuildBoardVariantCommand "xiao_ble" "tmc5160" "" [
+    "--shield"
+    "tmc5160_rail"
+  ])
+  (mkWestBuildBoardVariantCommand "xiao_ble" "tmc5160" "-and-flash" [
+    "--shield"
+    "tmc5160_rail"
     "-t"
     "flash"
   ])

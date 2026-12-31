@@ -1,0 +1,7 @@
+shield:
+  name: tmc5160_rail
+  full_name: TMC5160-BOB Rail Shield for XIAO boards
+  vendor: custom
+  supported_features:
+    - gpio
+    - spi

@@ -1,0 +1,43 @@
+/*
+ * XIAO wired to a TMC5160-BOB V1.2
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ *   XIAO        TMC5160-BOB
+ *   D3          CSN
+ *   D4          DRV_ENN
+ *   D5          DIAG0 (not used by the driver, it polls)
+ *   D8          SCK
+ *   D9          SDO
+ *   D10         SDI
+ *   3V3         VCC_IO
+ *               CLK16 to GND
+ */
+
+&xiao_spi {
+	status = "okay";
+	cs-gpios = <&xiao_d 3 GPIO_ACTIVE_LOW>;
+
+	stepper_motor: tmc5160@0 {
+		compatible = "adi,tmc5160";
+		status = "okay";
+		reg = <0>;
+		/* the chip allows 4 MHz, but nothing here needs that */
+		spi-max-frequency = <DT_FREQ_M(1)>;
+		en-gpios = <&xiao_d 4 GPIO_ACTIVE_LOW>;
+
+		/* STEPPERONLINE E Series NEMA 17, 0.9 degree, rated 1.5 A */
+		full-steps-per-rev = <400>;
+		micro-step-res = <256>;
+		/* same as for the other rail, check it by measuring a movement */
+		pitch-mm = <1>;
+
+		/* 1 A RMS is 1.4 A peak, below the rating however it is meant */
+		sense-resistor-micro-ohms = <75000>;
+		run-current-milliamp = <1000>;
+		hold-current-milliamp = <500>;
+
+		/* reaches 10 rpm (17067 microsteps/s) in about 0.26 s */
+		acceleration = <65000>;
+		stealth-chop;
+	};
+};
