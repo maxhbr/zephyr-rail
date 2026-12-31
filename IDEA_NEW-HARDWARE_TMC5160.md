@@ -139,7 +139,7 @@ nRF54L15, the XIAO BLE and the XIAO ESP32S3 (the SPI controller behind
 | `D3` | `CSN` | left 3 | chip select, active low |
 | `D4` | `DRV_ENN` | left 9 | low = driver enabled |
 | `D5` | `DIAG0` | right 19 | optional, not used by the firmware yet (it polls the chip) |
-| `D0`, `D1` | not connected | — | keep free for the UART console and future use |
+| `D0`…`D2`, `D6`, `D7` | not connected | — | free, the console runs over USB; `D0` is planned for a [buzzer](IDEA_NEW-HARDWARE_Piezo-Buzzer.md), `D6`/`D7` are a UART |
 
 The `D0`…`D10` names are the ones printed on the XIAO module itself; the
 SPI role of `D8`/`D9`/`D10` is fixed by the Zephyr board files of all three
