@@ -99,6 +99,11 @@ void StepperWithTarget::event_callback_wrapper(const struct device *dev,
     LOG_WRN("Stall detected!");
     instance->note_motion_stop();
     break;
+  case STEPPER_EVENT_FAULT_DETECTED:
+    LOG_ERR("Stepper driver fault, movement aborted!");
+    instance->enabled = false; // the next command enables it again
+    instance->note_motion_stop();
+    break;
   case STEPPER_EVENT_STOPPED:
     LOG_DBG("Stepper stopped");
     instance->note_motion_stop();
@@ -248,7 +253,8 @@ bool StepperWithTarget::step_towards_target() {
           target_position, steps_to_move);
 
   note_motion_start();
-  int ret = stepper_move_by(stepper_dev, steps_to_move);
+  // absolute, so that it is also exact when retargeting while moving
+  int ret = stepper_move_to(stepper_dev, target_position);
   if (ret < 0) {
     LOG_ERR("Failed to move stepper: %d", ret);
     note_motion_stop();
