@@ -2,7 +2,7 @@
   description = "My Rail to take macro photos";
 
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-25.11-small";
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11-small";
 
     # Customize the version of Zephyr used by the flake here
     zephyr.url = "github:zephyrproject-rtos/zephyr/v4.3.0";
@@ -36,6 +36,7 @@
                 builtins.elem (lib.getName pkg) [
                   "segger-jlink"
                   "STM32CubeProg"
+                  "stm32cubeprg-lin-v2" # its source
                   "segger-jlink"
                   "nrfutil"
                   "nrfutil-device"
@@ -52,7 +53,7 @@
                 ];
               segger-jlink.acceptLicense = true;
               permittedInsecurePackages = [
-                "segger-jlink-qt4-874"
+                "segger-jlink-qt4-970"
               ];
             };
           in
@@ -64,13 +65,39 @@
                   gitlint-core = super.pythonPackages.gitlint;
                 };
               })
+              # fetchurl combines the POST which accepts the license with
+              # "--continue-at -", which curl refuses: "(43) HTTP upload cannot
+              # be resumed". Drop this once it is fixed in nixpkgs.
+              (
+                self: super:
+                let
+                  fetchurl =
+                    { url, hash, ... }:
+                    super.runCommand (baseNameOf url)
+                      {
+                        nativeBuildInputs = [ super.curl ];
+                        SSL_CERT_FILE = "${super.cacert}/etc/ssl/certs/ca-bundle.crt";
+                        outputHash = hash;
+                      }
+                      ''
+                        curl --fail --location --retry 3 \
+                          --data accept_license_agreement=accepted \
+                          --output "$out" "${url}"
+                      '';
+                in
+                {
+                  segger-jlink = super.segger-jlink.override { inherit fetchurl; };
+                  segger-jlink-headless = super.segger-jlink-headless.override { inherit fetchurl; };
+                }
+              )
             ];
           };
         inherit (pkgs) lib;
         inherit (pkgs.pkgsi686Linux) SDL2; # for 32-bit libs needed by native_sim
         STM32CubeProg = pkgs.callPackage ./nix/STM32CubeProg.nix { };
         zephyr-packages = inputs.zephyr-nix.packages.${system};
-        zephyr-sdk = zephyr-packages.sdk.override {
+        # has to match ./zephyr/SDK_VERSION, Zephyr 4.3 does not accept SDK 1.x
+        zephyr-sdk = zephyr-packages.sdk-0_17.override {
           targets = [
             "arm-zephyr-eabi"
             "xtensa-espressif_esp32s3_zephyr-elf"
@@ -198,7 +225,7 @@
                 slidevDev = pkgs.writeShellApplication {
                   name = "slidev-dev";
                   runtimeInputs = [
-                    pkgs.nodejs_20
+                    pkgs.nodejs_24
                     pkgs.pnpm
                   ];
                   text = ''
