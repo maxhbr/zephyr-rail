@@ -385,6 +385,23 @@ function describeStackSelection(selection) {
   return '';
 }
 
+/**
+ * Estimates the number of shots a step-size stack will take. Mirrors
+ * Stack::compute_by_step_size in app/src/Stack.cpp, including the final move
+ * to the end bound. Returns null when the estimate is not possible.
+ */
+function estimateStepStackLength(stepSizeNm) {
+  const lower = railState ? railState.lower_nm : null;
+  const upper = railState ? railState.upper_nm : null;
+  if (!Number.isFinite(stepSizeNm) || stepSizeNm <= 0 ||
+      !Number.isFinite(lower) || !Number.isFinite(upper) || lower === upper) {
+    return null;
+  }
+
+  const distance = Math.abs(upper - lower);
+  return Math.floor(distance / stepSizeNm) + 2;
+}
+
 function sendSelectedStack() {
   const select = document.getElementById('stack-preset');
   const manualInput = document.getElementById('stack-manual');
@@ -414,10 +431,19 @@ function sendSelectedStack() {
   const waitAfterInput = document.getElementById('wait-after');
   const waitBefore = waitBeforeInput ? waitBeforeInput.value : '—';
   const waitAfter = waitAfterInput ? waitAfterInput.value : '—';
+  const estimatedSteps = selection.type === 'step'
+                             ? estimateStepStackLength(selection.value)
+                             : null;
+  const stepsLine = selection.type === 'step'
+                        ? `\nEstimated shots: ${
+                              estimatedSteps !== null
+                                  ? estimatedSteps
+                                  : 'unknown (no bounds set)'}`
+                        : '';
   const confirmStart =
       confirm(`Start stack with ${parsedManual ? 'custom value' : 'preset'}: ${
           label || describeStackSelection(selection)}\nWait Before: ${
-          waitBefore} ms\nWait After: ${waitAfter} ms`);
+          waitBefore} ms\nWait After: ${waitAfter} ms${stepsLine}`);
   if (!confirmStart) {
     return;
   }
