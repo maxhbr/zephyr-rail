@@ -110,6 +110,11 @@ remote-build:
 remote-flash:
     west-esp32s3_box3-build-and-flash
 
+# Run the rail remote UI on the host in an SDL window, against a fake rail, stop it with Ctrl-C
+[group('rail remote')]
+remote-simulate:
+    west-esp32s3_box3-simulate-and-run
+
 # --- Firmware in general ------------------------------------------------------
 
 # Build the firmware for all rails and boards

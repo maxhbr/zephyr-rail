@@ -154,6 +154,20 @@ in
     "-t"
     "flash"
   ])
+  # The rail remote on the host: the UI in an SDL window, driving a fake rail.
+  (mkWestBuildCommand "esp32s3_box3-simulate" [
+    "--build-dir"
+    "builds/native_sim_remote"
+    "-b"
+    "native_sim"
+    "remote"
+  ])
+  (pkgs.writeShellScriptBin "west-esp32s3_box3-simulate-and-run" ''
+    set -euo pipefail
+    set -x
+    west-esp32s3_box3-simulate "$@"
+    ./builds/native_sim_remote/zephyr/zephyr.exe
+  '')
   (mkWestCommand "espressif-monitor" [
     "espressif"
     "monitor"

@@ -21,6 +21,18 @@ just remote-flash         # or: west-esp32s3_box3-build-and-flash from the repos
 The flash target uses the ESP32-S3-BOX-3's native USB (`usb_serial` JTAG) port.
 Hold **BOOT** while pressing **RST** if the port does not show up.
 
+## Try it on the host
+
+`just remote-simulate` builds the same UI for Zephyr's `native_sim` board and
+opens it in a 320x240 SDL window (2x zoom). The mouse acts as the touchscreen.
+Bluetooth is replaced by a fake rail inside the simulator that answers with the
+same `ACK:`/`ERR:`/`STATE` lines as the real one, moves at a fixed speed and
+walks through a stack frame by frame, so the whole UI can be exercised without
+hardware. Press **Connect** to "find" it.
+
+The sim selects the fake rail with `CONFIG_REMOTE_RAIL_LINK_SIM=y` in
+`remote/boards/native_sim.conf`; the UI itself is unchanged.
+
 ## Pairing
 
 The rail only accepts commands over an encrypted link. The remote pairs on the
@@ -47,6 +59,9 @@ devices named `ZephyrRail*`; the first one found is used.
 ```
 remote/
   boards/esp32s3_box3/    out-of-tree board definition (see below)
+  src/rail_link.h         the rail as the UI sees it (RailLink)
+  src/rail_link_ble.cpp   RailLink over Bluetooth (ESP32-S3-BOX-3)
+  src/rail_link_sim.cpp   RailLink backed by a fake rail (native_sim)
   src/rail_client.*       Bluetooth central: scan, pair, discover, commands
   src/rail_status.*       parser for the rail's status messages
   src/ui.*                LVGL user interface

@@ -41,6 +41,7 @@ Prefer these commands over generic west calls - they automatically apply board-s
 - `west-xiao_esp32s3_esp32s3_procpu-build` / `west-xiao_esp32s3_esp32s3_procpu-build-and-flash`
 - `west-xiao_esp32c6_esp32c6_hpcore-build` / `west-xiao_esp32c6_esp32c6_hpcore-build-and-flash`
 - `west-esp32s3_box3-build` / `west-esp32s3_box3-build-and-flash` (the rail remote in `remote/`, run from the repository root)
+- `west-esp32s3_box3-simulate-and-run` (the rail remote UI in an SDL window on the host against a fake rail)
 - `west-nrf54l15dk_nrf54l15_cpuapp-build` / `west-nrf54l15dk_nrf54l15_cpuapp-build-and-flash`
 - `west-raytac_an7002q_db_nrf5340_cpuapp-build` / `west-raytac_an7002q_db_nrf5340_cpuapp-build-and-flash`
 - `west-native_sim-build` / `west-native_sim-build-and-run` (for unit tests)
