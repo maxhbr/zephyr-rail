@@ -14,4 +14,14 @@ project(zephyr_rail_remote)
 zephyr_library_compile_options(-std=c++17)
 
 FILE(GLOB app_sources src/*.cpp)
+# The UI reaches the rail through RailLink; which implementation backs it
+# is selected by Kconfig (Bluetooth central on the ESP32-S3-BOX-3, a fake
+# rail in the simulator).
+if(CONFIG_REMOTE_RAIL_LINK_SIM)
+  list(FILTER app_sources EXCLUDE REGEX "src/rail_link_ble\\.cpp$")
+  list(FILTER app_sources EXCLUDE REGEX "src/rail_client\\.cpp$")
+else()
+  list(FILTER app_sources EXCLUDE REGEX "src/rail_link_sim\\.cpp$")
+endif()
+
 target_sources(app PRIVATE ${app_sources})

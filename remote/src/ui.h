@@ -5,9 +5,9 @@
 /**
  * @brief LVGL user interface of the rail remote.
  *
- * All functions except onRailStatus() must be called from the LVGL thread
- * (with the LVGL mutex held when LV_Z_LVGL_MUTEX is on). onRailStatus() is
- * safe to call from any thread; it hands the message to the LVGL work queue.
+ * init() may be called from any thread: it takes the LVGL mutex. The status
+ * and state callbacks may be called from any thread; they hand the message to
+ * a work item that takes the LVGL mutex before touching any widget.
  */
 namespace Ui {
 

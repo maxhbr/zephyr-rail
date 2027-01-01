@@ -1,8 +1,11 @@
 #include "ui.h"
 
-#include "rail_client.h"
+#include "rail_link.h"
+
+#include <cstdio>
 #include <cstring>
 #include <lvgl.h>
+#include <lvgl_zephyr.h>
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
 
@@ -76,45 +79,45 @@ void setMicrons(lv_obj_t *label, std::optional<int32_t> nm) {
   lv_label_set_text(label, text);
 }
 
-const char *stateText(RailClient::State state) {
+const char *stateText(RailLinkState state) {
   switch (state) {
-  case RailClient::State::Off:
+  case RailLinkState::Off:
     return "BT off";
-  case RailClient::State::Idle:
+  case RailLinkState::Idle:
     return "No rail";
-  case RailClient::State::Scanning:
+  case RailLinkState::Scanning:
     return "Searching";
-  case RailClient::State::Connecting:
+  case RailLinkState::Connecting:
     return "Connecting";
-  case RailClient::State::Ready:
+  case RailLinkState::Ready:
     return "Connected";
   }
   return "?";
 }
 
-const char *connectButtonText(RailClient::State state) {
+const char *connectButtonText(RailLinkState state) {
   switch (state) {
-  case RailClient::State::Idle:
+  case RailLinkState::Idle:
     return "Connect";
-  case RailClient::State::Scanning:
+  case RailLinkState::Scanning:
     return "Stop";
-  case RailClient::State::Ready:
+  case RailLinkState::Ready:
     return "Drop";
   default:
     return "...";
   }
 }
 
-void applyRailState(RailClient::State state) {
+void applyRailState(RailLinkState state) {
   setLabel(w.statusLabel, stateText(state));
   setLabel(lv_obj_get_child(w.connectBtn, 0), connectButtonText(state));
   lv_obj_set_style_bg_color(w.statusDot,
-                            lv_palette_main(state == RailClient::State::Ready
+                            lv_palette_main(state == RailLinkState::Ready
                                                 ? LV_PALETTE_GREEN
                                                 : LV_PALETTE_GREY),
                             0);
-  if (state == RailClient::State::Ready) {
-    RailClient::sendCommand("rail status");
+  if (state == RailLinkState::Ready) {
+    RailLink::sendCommand("rail status");
   }
 }
 
@@ -155,7 +158,7 @@ void applyRailStatus() {
   setLabel(w.lastMsg, g_status.text);
 }
 
-// RailClient callbacks run on the Bluetooth thread; LVGL runs in its own
+// RailLink callbacks may run on another thread; LVGL runs in its own
 // workqueue. Copy the message here and hand it to a work item.
 
 void bridgeWorkHandler(struct k_work *work) {
@@ -183,15 +186,15 @@ void bridgeWorkHandler(struct k_work *work) {
   if (!uiReady) {
     return;
   }
-  lv_lock();
+  lvgl_lock();
   if (hasState) {
-    applyRailState(static_cast<RailClient::State>(state));
+    applyRailState(static_cast<RailLinkState>(state));
   }
   if (hasLine) {
     g_status = parseRailStatus(line, len);
     applyRailStatus();
   }
-  lv_unlock();
+  lvgl_unlock();
 }
 
 void pushLine(const char *data, size_t len) {
@@ -271,20 +274,20 @@ void onIncrement(lv_event_t *e) {
 
 void onStop(lv_event_t *e) {
   ARG_UNUSED(e);
-  RailClient::sendCommand("rail stop");
+  RailLink::sendCommand("rail stop");
 }
 
 void onConnect(lv_event_t *e) {
   ARG_UNUSED(e);
-  switch (RailClient::state()) {
-  case RailClient::State::Idle:
-    RailClient::startScan();
+  switch (RailLink::state()) {
+  case RailLinkState::Idle:
+    RailLink::startScan();
     break;
-  case RailClient::State::Scanning:
-    RailClient::stopScan();
+  case RailLinkState::Scanning:
+    RailLink::stopScan();
     break;
-  case RailClient::State::Ready:
-    RailClient::disconnect();
+  case RailLinkState::Ready:
+    RailLink::disconnect();
     break;
   default:
     break;
@@ -300,12 +303,12 @@ int32_t jogStepNm() {
 
 void onJogMinus(lv_event_t *e) {
   ARG_UNUSED(e);
-  RailClient::sendCommand("rail go_nm %d", -jogStepNm());
+  RailLink::sendCommand("rail go_nm %d", -jogStepNm());
 }
 
 void onJogPlus(lv_event_t *e) {
   ARG_UNUSED(e);
-  RailClient::sendCommand("rail go_nm %d", jogStepNm());
+  RailLink::sendCommand("rail go_nm %d", jogStepNm());
 }
 
 void onPctSlider(lv_event_t *e) {
@@ -316,65 +319,64 @@ void onPctSlider(lv_event_t *e) {
   setLabel(w.pctValue, text);
   // Send once when the finger is lifted, so the rail gets one target.
   if (lv_event_get_code(e) == LV_EVENT_RELEASED) {
-    RailClient::sendCommand("rail go_pct %d", value);
+    RailLink::sendCommand("rail go_pct %d", value);
   }
 }
 
 void onGoLower(lv_event_t *e) {
   ARG_UNUSED(e);
-  RailClient::sendCommand("rail go_pct 0");
+  RailLink::sendCommand("rail go_pct 0");
 }
 
 void onGoUpper(lv_event_t *e) {
   ARG_UNUSED(e);
-  RailClient::sendCommand("rail go_pct 100");
+  RailLink::sendCommand("rail go_pct 100");
 }
 
 void onStackStep(lv_event_t *e) {
   ARG_UNUSED(e);
-  RailClient::sendCommand("rail stack_nm %d",
-                          lv_spinbox_get_value(w.stackStep));
+  RailLink::sendCommand("rail stack_nm %d", lv_spinbox_get_value(w.stackStep));
 }
 
 void onStackCount(lv_event_t *e) {
   ARG_UNUSED(e);
-  RailClient::sendCommand("rail stack_count %d",
-                          lv_spinbox_get_value(w.stackCount));
+  RailLink::sendCommand("rail stack_count %d",
+                        lv_spinbox_get_value(w.stackCount));
 }
 
 void onSetLowerHere(lv_event_t *e) {
   ARG_UNUSED(e);
-  RailClient::sendCommand("rail lower");
+  RailLink::sendCommand("rail lower");
 }
 
 void onSetUpperHere(lv_event_t *e) {
   ARG_UNUSED(e);
-  RailClient::sendCommand("rail upper");
+  RailLink::sendCommand("rail upper");
 }
 
 void onApplySetup(lv_event_t *e) {
   ARG_UNUSED(e);
-  RailClient::sendCommand("rail wait_before %d",
-                          lv_spinbox_get_value(w.waitBefore));
-  RailClient::sendCommand("rail wait_after %d",
-                          lv_spinbox_get_value(w.waitAfter));
+  RailLink::sendCommand("rail wait_before %d",
+                        lv_spinbox_get_value(w.waitBefore));
+  RailLink::sendCommand("rail wait_after %d",
+                        lv_spinbox_get_value(w.waitAfter));
   static const char *presets[] = {"slow", "medium", "fast"};
   uint32_t speed = lv_dropdown_get_selected(w.speedDropdown);
-  RailClient::sendCommand("rail set_speed %s", presets[speed < 3 ? speed : 1]);
+  RailLink::sendCommand("rail set_speed %s", presets[speed < 3 ? speed : 1]);
 }
 
 void onShoot(lv_event_t *e) {
   ARG_UNUSED(e);
-  RailClient::sendCommand("cam shoot");
+  RailLink::sendCommand("cam shoot");
 }
 
 void onRecord(lv_event_t *e) {
   ARG_UNUSED(e);
-  RailClient::sendCommand("cam record");
+  RailLink::sendCommand("cam record");
 }
 
-// RailClient invokes these on the Bluetooth thread.
-void onRailStateTrampoline(RailClient::State state, void *user) {
+// RailLink invokes these from its own thread.
+void onRailStateTrampoline(RailLinkState state, void *user) {
   ARG_UNUSED(user);
   pushState(static_cast<int>(state));
 }
@@ -391,9 +393,9 @@ void onRailStatusTrampoline(const char *data, size_t len, void *user) {
 namespace Ui {
 
 void init() {
-  lv_lock();
+  lvgl_lock();
   if (uiReady) {
-    lv_unlock();
+    lvgl_unlock();
     return;
   }
   k_work_init(&bridge.work, bridgeWorkHandler);
@@ -496,12 +498,12 @@ void init() {
   w.stopBtn = makeButton(screen, "STOP", 4, 210, 316, 30, onStop);
   lv_obj_set_style_bg_color(w.stopBtn, lv_palette_main(LV_PALETTE_RED), 0);
 
-  applyRailState(RailClient::state());
-  RailClient::setStateListener(onRailStateTrampoline, nullptr);
-  RailClient::setStatusListener(onRailStatusTrampoline, nullptr);
+  applyRailState(RailLink::state());
+  RailLink::setStateListener(onRailStateTrampoline, nullptr);
+  RailLink::setStatusListener(onRailStatusTrampoline, nullptr);
 
   uiReady = true;
-  lv_unlock();
+  lvgl_unlock();
 }
 
 } // namespace Ui

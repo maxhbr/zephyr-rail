@@ -1,0 +1,22 @@
+source "Kconfig.zephyr"
+
+menu "Rail remote"
+
+choice REMOTE_RAIL_LINK
+	prompt "How the remote reaches the rail"
+	default REMOTE_RAIL_LINK_BLE
+
+config REMOTE_RAIL_LINK_BLE
+	bool "Bluetooth central"
+	help
+	  Talk to a real rail over Bluetooth (ESP32-S3-BOX-3).
+
+config REMOTE_RAIL_LINK_SIM
+	bool "Simulated rail"
+	help
+	  Use an in-process fake rail that answers like the real one, for
+	  running the UI on the host with the native_sim board.
+
+endchoice
+
+endmenu
