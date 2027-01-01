@@ -48,6 +48,7 @@ public:
   // Bluetooth callbacks (public for the C trampolines)
   static void onConnected(struct bt_conn *conn, uint8_t err);
   static void onDisconnected(struct bt_conn *conn, uint8_t reason);
+  static void scanTimeoutExpired(struct k_timer *timer);
   static void onScanResult(const struct bt_le_scan_recv_info *info,
                            struct net_buf_simple *buf);
   static uint8_t onDiscover(struct bt_conn *conn,
@@ -75,4 +76,5 @@ private:
   static inline void *state_listener_user_ = nullptr;
   static inline StatusListener status_listener_ = nullptr;
   static inline void *status_listener_user_ = nullptr;
+  static inline struct k_timer scanTimeout_ = {};
 };

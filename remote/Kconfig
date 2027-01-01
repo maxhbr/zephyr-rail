@@ -19,4 +19,12 @@ config REMOTE_RAIL_LINK_SIM
 
 endchoice
 
+config REMOTE_SCAN_TIMEOUT_S
+	int "Seconds to search for the rail before giving up"
+	default 15
+	range 1 120
+	help
+	  Pressing Connect searches this long for a rail. When none is found
+	  in that time the search stops and the remote is idle again.
+
 endmenu

@@ -235,11 +235,26 @@ int RailClient::init() {
     return err;
   }
   bt_le_scan_cb_register(&rail_scan_cb);
+  k_timer_init(&scanTimeout_, scanTimeoutExpired, nullptr);
   if (IS_ENABLED(CONFIG_BT_SETTINGS)) {
     settings_load();
   }
   setState(State::Idle);
   return 0;
+}
+
+// Searching for a rail ends by itself after the configured time.
+void RailClient::scanTimeoutExpired(struct k_timer *timer) {
+  ARG_UNUSED(timer);
+  if (state_ != State::Scanning) {
+    return;
+  }
+  LOG_INF("no rail found in %d s", CONFIG_REMOTE_SCAN_TIMEOUT_S);
+  int err = bt_le_scan_stop();
+  if (err != 0) {
+    LOG_WRN("scan stop: %d", err);
+  }
+  setState(State::Idle);
 }
 
 int RailClient::startScan() {
@@ -269,10 +284,13 @@ int RailClient::startScan() {
   }
   forgetSeen();
   setState(State::Scanning);
+  k_timer_start(&scanTimeout_, K_SECONDS(CONFIG_REMOTE_SCAN_TIMEOUT_S),
+                K_NO_WAIT);
   return 0;
 }
 
 int RailClient::stopScan() {
+  k_timer_stop(&scanTimeout_);
   if (state_ != State::Scanning) {
     return 0;
   }
@@ -325,6 +343,7 @@ void RailClient::onScanResult(const struct bt_le_scan_recv_info *info,
   }
 
   LOG_INF("rail found (rssi %d), connecting", info->rssi);
+  k_timer_stop(&scanTimeout_);
   int err = bt_le_scan_stop();
   if (err != 0) {
     LOG_WRN("scan stop: %d", err);

@@ -33,5 +33,12 @@ int main() {
   }
   Ui::init();
   LOG_INF("rail remote ready");
+
+  // Look for the rail once, so the desk remote reconnects by itself. If
+  // nothing is found, or the connection fails, the remote stays idle until
+  // Connect is pressed.
+  k_sleep(K_MSEC(500));
+  LOG_INF("looking for the rail");
+  RailLink::startScan();
   return 0;
 }
