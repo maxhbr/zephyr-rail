@@ -37,6 +37,9 @@ public:
   static int stopScan();
   static int disconnect();
   static State state() { return state_; }
+
+  /** Seconds left of the current search for a rail; 0 when not searching. */
+  static int secondsRemaining();
   static bool isReady() { return state_ == State::Ready; }
 
   /** Send an ASCII command, e.g. "rail go_nm 500". Needs State::Ready. */
@@ -77,4 +80,5 @@ private:
   static inline StatusListener status_listener_ = nullptr;
   static inline void *status_listener_user_ = nullptr;
   static inline struct k_timer scanTimeout_ = {};
+  static inline int64_t scanDeadlineMs_ = 0;
 };

@@ -56,6 +56,8 @@ RailLinkState state() { return toLinkState(RailClient::state()); }
 
 int startScan() { return RailClient::startScan(); }
 
+int secondsRemaining() { return RailClient::secondsRemaining(); }
+
 int stopScan() { return RailClient::stopScan(); }
 
 int disconnect() { return RailClient::disconnect(); }

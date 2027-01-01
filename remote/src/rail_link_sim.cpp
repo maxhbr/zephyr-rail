@@ -42,6 +42,7 @@ struct SimRail {
 };
 
 SimRail rail;
+int64_t scanStartedMs = 0;
 struct k_timer tick;
 struct k_work tickWork;
 
@@ -251,6 +252,7 @@ int startScan() {
     return -EALREADY;
   }
   setState(RailLinkState::Scanning);
+  scanStartedMs = k_uptime_get();
   // A moment later the "rail" is found and connected.
   k_sleep(K_MSEC(300));
   setState(RailLinkState::Connecting);
@@ -259,6 +261,15 @@ int startScan() {
   k_timer_start(&tick, K_MSEC(400), K_MSEC(400));
   notifyState();
   return 0;
+}
+
+int secondsRemaining() {
+  if (rail.state != RailLinkState::Scanning) {
+    return 0;
+  }
+  int64_t elapsed = k_uptime_get() - scanStartedMs;
+  int64_t leftMs = 1000 * CONFIG_REMOTE_SCAN_TIMEOUT_S - elapsed;
+  return leftMs > 0 ? static_cast<int>((leftMs + 999) / 1000) : 1;
 }
 
 int stopScan() {

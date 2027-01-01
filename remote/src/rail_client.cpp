@@ -286,7 +286,16 @@ int RailClient::startScan() {
   setState(State::Scanning);
   k_timer_start(&scanTimeout_, K_SECONDS(CONFIG_REMOTE_SCAN_TIMEOUT_S),
                 K_NO_WAIT);
+  scanDeadlineMs_ = k_uptime_get() + 1000 * CONFIG_REMOTE_SCAN_TIMEOUT_S;
   return 0;
+}
+
+int RailClient::secondsRemaining() {
+  if (state_ != State::Scanning) {
+    return 0;
+  }
+  int64_t left = scanDeadlineMs_ - k_uptime_get();
+  return left > 0 ? static_cast<int>((left + 999) / 1000) : 1;
 }
 
 int RailClient::stopScan() {

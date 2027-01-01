@@ -137,6 +137,10 @@ NumberField *makeNumberField(lv_obj_t *parent, int x, int y, int wid, int hei,
   return field;
 }
 
+// The panes, in the order of the back/forward buttons.
+enum class Pane { Setup, Move, Check, Stack, Status, Count };
+lv_obj_t *paneWidgets[static_cast<int>(Pane::Count)] = {};
+
 struct Widgets {
   lv_obj_t *statusDot;
   lv_obj_t *statusLabel;
@@ -228,9 +232,61 @@ const char *connectButtonText(RailLinkState state) {
   }
 }
 
+// Labels of the connect button: "Connect", "Stop 12s" while searching,
+// "..." while connecting and "Drop" when connected.
+void refreshConnectButton() {
+  RailLinkState state = RailLink::state();
+  if (state != RailLinkState::Scanning) {
+    setLabel(lv_obj_get_child(w.connectBtn, 0), connectButtonText(state));
+    return;
+  }
+  char text[24];
+  snprintf(text, sizeof(text), "Stop %ds", RailLink::secondsRemaining());
+  setLabel(lv_obj_get_child(w.connectBtn, 0), text);
+}
+
+// Counts down once a second while the remote searches for a rail.
+lv_timer_t *countdown = nullptr;
+
+void countdownTick(lv_timer_t *timer) {
+  ARG_UNUSED(timer);
+  refreshConnectButton();
+  if (RailLink::state() != RailLinkState::Scanning) {
+    lv_timer_pause(countdown);
+  }
+}
+
+// Every control on a pane that talks to the rail is disabled until one is
+// connected, except the connect button, which manages the connection.
+void setRailControlsEnabled(bool enabled) {
+  for (int p = 0; p < static_cast<int>(Pane::Count); p++) {
+    lv_obj_t *pane = paneWidgets[p];
+    uint32_t count = lv_obj_get_child_count(pane);
+    for (uint32_t i = 0; i < count; i++) {
+      lv_obj_t *child = lv_obj_get_child(pane, i);
+      if (child == w.connectBtn) {
+        continue;
+      }
+      if (lv_obj_check_type(child, &lv_button_class) ||
+          lv_obj_check_type(child, &lv_dropdown_class) ||
+          lv_obj_check_type(child, &lv_slider_class)) {
+        if (enabled) {
+          lv_obj_remove_state(child, LV_STATE_DISABLED);
+        } else {
+          lv_obj_add_state(child, LV_STATE_DISABLED);
+        }
+      }
+    }
+  }
+}
+
 void applyRailState(RailLinkState state) {
   setLabel(w.statusLabel, stateText(state));
-  setLabel(lv_obj_get_child(w.connectBtn, 0), connectButtonText(state));
+  refreshConnectButton();
+  setRailControlsEnabled(state == RailLinkState::Ready);
+  if (state == RailLinkState::Scanning) {
+    lv_timer_resume(countdown);
+  }
   lv_obj_set_style_bg_color(w.statusDot,
                             lv_palette_main(state == RailLinkState::Ready
                                                 ? LV_PALETTE_GREEN
@@ -520,10 +576,7 @@ namespace {
 // --- panes ------------------------------------------------------------------
 // Order is the order of the back/forward buttons.
 
-enum class Pane { Setup, Move, Check, Stack, Status, Count };
-
 const char *paneNames[] = {"Setup", "Move", "Check", "Stack", "Status"};
-lv_obj_t *paneWidgets[static_cast<int>(Pane::Count)] = {};
 Pane currentPane = Pane::Setup;
 lv_obj_t *paneTitle = nullptr;
 lv_obj_t *picker = nullptr;
@@ -758,6 +811,9 @@ void init() {
   buildStackPane(paneWidgets[static_cast<int>(Pane::Stack)]);
   buildStatusPane(paneWidgets[static_cast<int>(Pane::Status)]);
   showPane(Pane::Setup);
+
+  countdown = lv_timer_create(countdownTick, 1000, nullptr);
+  lv_timer_pause(countdown);
 
   applyRailState(RailLink::state());
   RailLink::setStateListener(onRailStateTrampoline, nullptr);

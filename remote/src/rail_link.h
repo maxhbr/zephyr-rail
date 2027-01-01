@@ -34,6 +34,9 @@ RailLinkState state();
 /** Look for a rail. No-op unless the state is Idle. */
 int startScan();
 
+/** Seconds left of the current search for a rail; 0 when not searching. */
+int secondsRemaining();
+
 /** Stop looking for a rail. No-op unless the state is Scanning. */
 int stopScan();
 
