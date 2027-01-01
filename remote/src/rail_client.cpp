@@ -454,7 +454,22 @@ uint8_t RailClient::onDiscover(struct bt_conn *conn,
 }
 
 uint8_t RailClient::finishSetup(struct bt_conn *conn) {
-  int err = bt_gatt_exchange_mtu(conn, 0);
+  // The parameters carry the completion callback and must outlive the
+  // request, so they are static.
+  static struct bt_gatt_exchange_params mtuParams = {
+      .func =
+          [](struct bt_conn *c, uint8_t err,
+             struct bt_gatt_exchange_params *params) {
+            ARG_UNUSED(c);
+            ARG_UNUSED(params);
+            if (err != 0) {
+              LOG_WRN("mtu exchange failed: %u", err);
+            } else {
+              LOG_INF("mtu exchanged");
+            }
+          },
+  };
+  int err = bt_gatt_exchange_mtu(conn, &mtuParams);
   if (err != 0) {
     LOG_WRN("mtu exchange: %d", err);
   }
