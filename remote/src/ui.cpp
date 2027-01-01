@@ -472,11 +472,43 @@ void onConnect(lv_event_t *e) {
   }
 }
 
-// Jog distance in nanometres for the selected preset: 1, 10, 50, 100 um.
+// The jog steps, largest first: the step sizes of the web interface's
+// dropdown (1 mm down to 1 nm, 100 um selected there as well) and five
+// times each of them.
+struct JogStep {
+  int32_t nm;
+  const char *label;
+};
+const JogStep kJogSteps[] = {
+    {1000000, "1 mm"}, {500000, "500 um"}, {100000, "100 um"}, {50000, "50 um"},
+    {10000, "10 um"},  {5000, "5 um"},     {1000, "1 um"},     {500, "500 nm"},
+    {100, "100 nm"},   {50, "50 nm"},      {10, "10 nm"},      {5, "5 nm"},
+    {1, "1 nm"},
+};
+constexpr int kJogStepCount = sizeof(kJogSteps) / sizeof(kJogSteps[0]);
+constexpr int kJogStepDefault = 2; // 100 um
+
+const char *jogStepOptions() {
+  static char options[256];
+  static bool built = false;
+  if (!built) {
+    size_t used = 0;
+    for (int i = 0; i < kJogStepCount; i++) {
+      int n = snprintf(options + used, sizeof(options) - used, "%s%s",
+                       i == 0 ? "" : "\n", kJogSteps[i].label);
+      if (n < 0 || static_cast<size_t>(n) >= sizeof(options) - used) {
+        break;
+      }
+      used += n;
+    }
+    built = true;
+  }
+  return options;
+}
+
 int32_t jogStepNm() {
-  static const int32_t steps[] = {1000, 10000, 50000, 100000};
   uint32_t selected = lv_dropdown_get_selected(w.stepDropdown);
-  return steps[selected < 4 ? selected : 0];
+  return kJogSteps[selected < kJogStepCount ? selected : kJogStepDefault].nm;
 }
 
 void onJogMinus(lv_event_t *e) {
@@ -789,8 +821,8 @@ void buildMovePane(lv_obj_t *pane) {
   w.stepDropdown = lv_dropdown_create(pane);
   lv_obj_set_pos(w.stepDropdown, 4 + moveW + gap, topY);
   lv_obj_set_size(w.stepDropdown, stepW, topH);
-  lv_dropdown_set_options(w.stepDropdown, "1um\n10um\n50um\n100um");
-  lv_dropdown_set_selected(w.stepDropdown, 1);
+  lv_dropdown_set_options_static(w.stepDropdown, jogStepOptions());
+  lv_dropdown_set_selected(w.stepDropdown, kJogStepDefault);
   // The chosen step size, large in the middle of the row.
   lv_obj_set_style_text_font(w.stepDropdown, &lv_font_montserrat_24, 0);
   lv_obj_set_style_pad_all(w.stepDropdown, 4, 0);
