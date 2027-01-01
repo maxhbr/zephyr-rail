@@ -1,0 +1,402 @@
+#include "rail_client.h"
+
+#include <cerrno>
+#include <cstdarg>
+#include <cstdio>
+#include <cstring>
+#include <zephyr/bluetooth/bluetooth.h>
+#include <zephyr/bluetooth/conn.h>
+#include <zephyr/bluetooth/gatt.h>
+#include <zephyr/bluetooth/uuid.h>
+#include <zephyr/logging/log.h>
+#include <zephyr/settings/settings.h>
+
+LOG_MODULE_REGISTER(rail_client, CONFIG_LOG_DEFAULT_LEVEL);
+
+namespace {
+
+// Custom UUIDs of the rail's PWA service (see app/src/pwa_service.cpp)
+#define RAIL_SERVICE_UUID                                                      \
+  BT_UUID_INIT_128(0x12345634, 0x5678, 0x1234, 0x1234, 0x123456789abc)
+#define RAIL_CMD_UUID                                                          \
+  BT_UUID_INIT_128(0x12345635, 0x5678, 0x1234, 0x1234, 0x123456789abc)
+#define RAIL_STATUS_UUID                                                       \
+  BT_UUID_INIT_128(0x12345636, 0x5678, 0x1234, 0x1234, 0x123456789abc)
+
+#define RAIL_SERVICE_UUID                                                      \
+  BT_UUID_128_ENCODE(0x12345634, 0x5678, 0x1234, 0x1234, 0x123456789abc)
+#define RAIL_CMD_UUID                                                          \
+  BT_UUID_128_ENCODE(0x12345635, 0x5678, 0x1234, 0x1234, 0x123456789abc)
+#define RAIL_STATUS_UUID                                                       \
+  BT_UUID_128_ENCODE(0x12345636, 0x5678, 0x1234, 0x1234, 0x123456789abc)
+
+#define RAIL_UUID_128(name, encoded)                                           \
+  static struct bt_uuid_128 name = {                                           \
+      .uuid = {.type = BT_UUID_TYPE_128},                                      \
+      .val = {encoded},                                                        \
+  }
+
+RAIL_UUID_128(rail_service_uuid, RAIL_SERVICE_UUID);
+RAIL_UUID_128(rail_cmd_uuid, RAIL_CMD_UUID);
+RAIL_UUID_128(rail_status_uuid, RAIL_STATUS_UUID);
+
+constexpr uint16_t kHandleMax = 0xffff;
+constexpr size_t kCmdMaxLen = 128;
+constexpr char kRailNamePrefix[] = "ZephyrRail";
+
+bool isCentral(struct bt_conn *conn) {
+  struct bt_conn_info info;
+  if (bt_conn_get_info(conn, &info) != 0) {
+    return false;
+  }
+  return info.role == BT_CONN_ROLE_CENTRAL;
+}
+
+// The rail puts its complete name ("ZephyrRail...") into the scan response.
+bool advertisementNamesRail(struct net_buf_simple *ad) {
+  struct bt_data *found = nullptr;
+  auto visit = [](struct bt_data *data, void *user) -> bool {
+    auto **hit = static_cast<struct bt_data **>(user);
+    if (data->type == BT_DATA_NAME_COMPLETE &&
+        data->data_len >= strlen(kRailNamePrefix) &&
+        memcmp(data->data, kRailNamePrefix, strlen(kRailNamePrefix)) == 0) {
+      *hit = data;
+      return false;
+    }
+    return true;
+  };
+  bt_data_parse(ad, visit, &found);
+  return found != nullptr;
+}
+
+void scanCallback(const bt_addr_le_t *addr, int8_t rssi, uint8_t adv_type,
+                  struct net_buf_simple *buf) {
+  RailClient::onScanResult(addr, rssi, adv_type, buf);
+}
+
+void connectedCallback(struct bt_conn *conn, uint8_t err) {
+  if (isCentral(conn)) {
+    RailClient::onConnected(conn, err);
+  }
+}
+
+void disconnectedCallback(struct bt_conn *conn, uint8_t reason) {
+  if (isCentral(conn)) {
+    RailClient::onDisconnected(conn, reason);
+  }
+}
+
+void securityChangedCallback(struct bt_conn *conn, bt_security_t level,
+                             enum bt_security_err err) {
+  if (isCentral(conn)) {
+    RailClient::onSecurityChanged(conn, level, err);
+  }
+}
+
+BT_CONN_CB_DEFINE(rail_conn_callbacks) = {
+    .connected = connectedCallback,
+    .disconnected = disconnectedCallback,
+    .security_changed = securityChangedCallback,
+};
+
+// The rail accepts every pairing request (just works), so do we.
+void authCancel(struct bt_conn *conn) { LOG_WRN("pairing cancelled"); }
+
+void authPairingConfirm(struct bt_conn *conn) {
+  bt_conn_auth_pairing_confirm(conn);
+}
+
+const struct bt_conn_auth_cb rail_auth_callbacks = {
+    .passkey_display = nullptr,
+    .passkey_entry = nullptr,
+    .passkey_confirm = nullptr,
+    .cancel = authCancel,
+    .pairing_confirm = authPairingConfirm,
+};
+
+} // namespace
+
+// --- state / listeners -------------------------------------------------------
+
+void RailClient::setState(State next) {
+  if (state_ == next) {
+    return;
+  }
+  state_ = next;
+  LOG_INF("state -> %d", static_cast<int>(next));
+  if (state_listener_ != nullptr) {
+    state_listener_(next, state_listener_user_);
+  }
+}
+
+void RailClient::setStateListener(StateListener listener, void *user) {
+  state_listener_ = listener;
+  state_listener_user_ = user;
+}
+
+void RailClient::setStatusListener(StatusListener listener, void *user) {
+  status_listener_ = listener;
+  status_listener_user_ = user;
+}
+
+// --- lifecycle ---------------------------------------------------------------
+
+int RailClient::init() {
+  int err = bt_conn_auth_cb_register(&rail_auth_callbacks);
+  if (err != 0) {
+    LOG_ERR("auth cb register: %d", err);
+    return err;
+  }
+  err = bt_enable(nullptr);
+  if (err != 0) {
+    LOG_ERR("bt_enable: %d", err);
+    return err;
+  }
+  if (IS_ENABLED(CONFIG_BT_SETTINGS)) {
+    settings_load();
+  }
+  setState(State::Idle);
+  return 0;
+}
+
+int RailClient::startScan() {
+  if (state_ == State::Off) {
+    return -ENODEV;
+  }
+  if (conn_ != nullptr) {
+    return -EALREADY;
+  }
+  if (state_ == State::Scanning) {
+    return 0;
+  }
+
+  struct bt_le_scan_param param = {
+      .type = BT_LE_SCAN_TYPE_ACTIVE,
+      .options = BT_LE_SCAN_OPT_NONE,
+      .interval = BT_GAP_SCAN_FAST_INTERVAL,
+      .window = BT_GAP_SCAN_FAST_WINDOW,
+      .timeout = 0,
+      .interval_coded = 0,
+      .window_coded = 0,
+  };
+  int err = bt_le_scan_start(&param, scanCallback);
+  if (err != 0) {
+    LOG_WRN("scan start: %d", err);
+    return err;
+  }
+  setState(State::Scanning);
+  return 0;
+}
+
+int RailClient::stopScan() {
+  if (state_ != State::Scanning) {
+    return 0;
+  }
+  int err = bt_le_scan_stop();
+  if (err == 0) {
+    setState(State::Idle);
+  }
+  return err;
+}
+
+int RailClient::disconnect() {
+  if (conn_ == nullptr) {
+    return 0;
+  }
+  return bt_conn_disconnect(conn_, BT_HCI_ERR_REMOTE_USER_TERM_CONN);
+}
+
+// --- scanning / connection ---------------------------------------------------
+
+void RailClient::onScanResult(const bt_addr_le_t *addr, int8_t rssi,
+                              uint8_t adv_type, struct net_buf_simple *buf) {
+  if (state_ != State::Scanning || conn_ != nullptr) {
+    return;
+  }
+  if (adv_type != BT_GAP_ADV_TYPE_ADV_IND &&
+      adv_type != BT_GAP_ADV_TYPE_ADV_SCAN_IND) {
+    return;
+  }
+  if (!advertisementNamesRail(buf)) {
+    return;
+  }
+
+  LOG_INF("rail found (rssi %d), connecting", rssi);
+  int err = bt_le_scan_stop();
+  if (err != 0) {
+    LOG_WRN("scan stop: %d", err);
+  }
+  setState(State::Connecting);
+
+  // Scan continuously for 2 s (interval/window in 0.625 ms units).
+  struct bt_conn_le_create_param create =
+      BT_CONN_LE_CREATE_PARAM_INIT(BT_CONN_LE_OPT_NONE, 0x0060, 0x0060);
+  create.timeout = 0x1388; // 5 s
+  struct bt_le_conn_param conn_param =
+      BT_LE_CONN_PARAM_INIT(BT_GAP_INIT_CONN_INT_MIN, BT_GAP_INIT_CONN_INT_MAX,
+                            0, BT_GAP_MS_TO_CONN_TIMEOUT(4000));
+  err = bt_conn_le_create(addr, &create, &conn_param, &conn_);
+  if (err != 0) {
+    LOG_WRN("connect: %d", err);
+    conn_ = nullptr;
+    setState(State::Idle);
+  }
+}
+
+void RailClient::onConnected(struct bt_conn *conn, uint8_t err) {
+  if (err != 0) {
+    LOG_WRN("connect failed: %u", err);
+    if (conn_ != nullptr) {
+      bt_conn_unref(conn_);
+      conn_ = nullptr;
+    }
+    setState(State::Idle);
+    return;
+  }
+  LOG_INF("connected, requesting encryption");
+  // The rail's characteristics require an encrypted link, which triggers
+  // pairing on the first connect and is a no-op afterwards (bond in settings).
+  int sec = bt_conn_set_security(conn_, BT_SECURITY_L2);
+  if (sec != 0) {
+    LOG_WRN("set security: %d", sec);
+    disconnect();
+  }
+}
+
+void RailClient::onSecurityChanged(struct bt_conn *conn, bt_security_t level,
+                                   enum bt_security_err err) {
+  if (err != 0) {
+    LOG_ERR("pairing failed: %d", err);
+    disconnect();
+    return;
+  }
+  if (level < BT_SECURITY_L2) {
+    LOG_INF("security level %u, waiting for encryption", level);
+    return;
+  }
+  LOG_INF("link encrypted, discovering service");
+  if (int d = startDiscovery(); d != 0) {
+    LOG_ERR("discover: %d", d);
+    disconnect();
+  }
+}
+
+void RailClient::onDisconnected(struct bt_conn *conn, uint8_t reason) {
+  LOG_INF("disconnected, reason 0x%02x", reason);
+  if (conn_ != nullptr) {
+    bt_conn_unref(conn_);
+    conn_ = nullptr;
+  }
+  cmd_handle_ = 0;
+  status_handle_ = 0;
+  subscribe_params_.notify = nullptr;
+  subscribe_params_.ccc_handle = 0;
+  setState(State::Idle);
+}
+
+// --- GATT discovery / subscription ------------------------------------------
+
+int RailClient::startDiscovery() {
+  discover_params_.uuid = &rail_service_uuid.uuid;
+  discover_params_.func = onDiscover;
+  discover_params_.start_handle = 0x0001;
+  discover_params_.end_handle = kHandleMax;
+  discover_params_.type = BT_GATT_DISCOVER_PRIMARY;
+  return bt_gatt_discover(conn_, &discover_params_);
+}
+
+uint8_t RailClient::onDiscover(struct bt_conn *conn,
+                               const struct bt_gatt_attr *attr,
+                               struct bt_gatt_discover_params *params) {
+  if (attr == nullptr) {
+    if (params->type == BT_GATT_DISCOVER_CHARACTERISTIC && cmd_handle_ != 0 &&
+        status_handle_ != 0) {
+      return finishSetup(conn);
+    }
+    LOG_WRN("PWA service or characteristics not found");
+    disconnect();
+    return BT_GATT_ITER_STOP;
+  }
+
+  if (params->type == BT_GATT_DISCOVER_PRIMARY) {
+    auto *svc = static_cast<struct bt_gatt_service_val *>(attr->user_data);
+    if (bt_uuid_cmp(svc->uuid, &rail_service_uuid.uuid) != 0) {
+      return BT_GATT_ITER_CONTINUE;
+    }
+    LOG_INF("PWA service found, handles %u-%u", attr->handle, svc->end_handle);
+    params->uuid = nullptr;
+    params->type = BT_GATT_DISCOVER_CHARACTERISTIC;
+    params->start_handle = attr->handle;
+    params->end_handle = svc->end_handle;
+    if (int err = bt_gatt_discover(conn, params); err != 0) {
+      LOG_ERR("characteristic discovery: %d", err);
+      disconnect();
+    }
+    return BT_GATT_ITER_STOP;
+  }
+
+  if (params->type == BT_GATT_DISCOVER_CHARACTERISTIC) {
+    auto *chrc = static_cast<struct bt_gatt_chrc *>(attr->user_data);
+    if (bt_uuid_cmp(chrc->uuid, &rail_cmd_uuid.uuid) == 0) {
+      cmd_handle_ = attr->handle + 1; // value attribute follows the declaration
+      LOG_INF("command value handle %u", cmd_handle_);
+    } else if (bt_uuid_cmp(chrc->uuid, &rail_status_uuid.uuid) == 0) {
+      status_handle_ = attr->handle + 1;
+      LOG_INF("status value handle %u", status_handle_);
+    }
+    return BT_GATT_ITER_CONTINUE;
+  }
+
+  return BT_GATT_ITER_CONTINUE;
+}
+
+uint8_t RailClient::finishSetup(struct bt_conn *conn) {
+  int err = bt_gatt_exchange_mtu(conn, 0);
+  if (err != 0) {
+    LOG_WRN("mtu exchange: %d", err);
+  }
+  subscribe_params_.notify = onNotify;
+  subscribe_params_.value = BT_GATT_CCC_NOTIFY;
+  subscribe_params_.value_handle = status_handle_;
+  subscribe_params_.min_security = BT_SECURITY_L2;
+  subscribe_params_.end_handle = kHandleMax;
+  // bt_gatt_subscribe uses disc_params to find the CCC; keep it separate from
+  // discover_params_, which is still owned by the caller of onDiscover.
+  subscribe_params_.disc_params = &ccc_discover_params_;
+  err = bt_gatt_subscribe(conn, &subscribe_params_);
+  if (err != 0) {
+    LOG_ERR("subscribe: %d", err);
+    disconnect();
+    return BT_GATT_ITER_STOP;
+  }
+  LOG_INF("subscribed to status, ready");
+  setState(State::Ready);
+  return BT_GATT_ITER_STOP;
+}
+
+uint8_t RailClient::onNotify(struct bt_conn *conn,
+                             struct bt_gatt_subscribe_params *params,
+                             const void *data, uint16_t length) {
+  if (status_listener_ != nullptr) {
+    status_listener_(static_cast<const char *>(data), length,
+                     status_listener_user_);
+  }
+  return BT_GATT_ITER_CONTINUE;
+}
+
+// --- commands ----------------------------------------------------------------
+
+int RailClient::sendCommand(const char *fmt, ...) {
+  if (state_ != State::Ready || conn_ == nullptr || cmd_handle_ == 0) {
+    return -ENOTCONN;
+  }
+  char cmd[kCmdMaxLen];
+  va_list args;
+  va_start(args, fmt);
+  int n = vsnprintf(cmd, sizeof(cmd), fmt, args);
+  va_end(args);
+  if (n < 0 || n >= static_cast<int>(sizeof(cmd))) {
+    return -EMSGSIZE;
+  }
+  return bt_gatt_write_without_response(conn_, cmd_handle_, cmd, n, false);
+}
