@@ -55,10 +55,13 @@
 		regulator-boot-on;
 	};
 
-	/* LVGL pointer (touch) input device */
+	/* LVGL pointer (touch) input device. The touch sensor's axes match the
+	 * display's, but both run the other way: invert them. */
 	lvgl_pointer: lvgl_pointer {
 		compatible = "zephyr,lvgl-pointer-input";
 		input = <&gt911>;
+		invert-x;
+		invert-y;
 	};
 
 	mipi_dbi {
