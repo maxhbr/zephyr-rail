@@ -4,6 +4,7 @@
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
+#include <strings.h>
 #include <zephyr/bluetooth/bluetooth.h>
 #include <zephyr/bluetooth/conn.h>
 #include <zephyr/bluetooth/gatt.h>
@@ -45,27 +46,115 @@ bool isCentral(struct bt_conn *conn) {
   return info.role == BT_CONN_ROLE_CENTRAL;
 }
 
-// The rail puts its complete name ("ZephyrRail...") into the scan response.
-bool advertisementNamesRail(struct net_buf_simple *ad) {
-  struct bt_data *found = nullptr;
+// The rail puts its complete name ("ZephyrRail...") into the scan response, not
+// into the advertising data, so both have to be inspected.
+bool advertisementNamesRail(struct net_buf_simple *ad, const char **name,
+                            size_t *nameLen) {
+  *name = nullptr;
   auto visit = [](struct bt_data *data, void *user) -> bool {
-    auto **hit = static_cast<struct bt_data **>(user);
-    if (data->type == BT_DATA_NAME_COMPLETE &&
-        data->data_len >= strlen(kRailNamePrefix) &&
-        memcmp(data->data, kRailNamePrefix, strlen(kRailNamePrefix)) == 0) {
-      *hit = data;
+    auto **hit = static_cast<const char **>(user);
+    if (data->type == BT_DATA_NAME_COMPLETE) {
+      *hit = data->data_len > 0 ? reinterpret_cast<const char *>(data->data)
+                                : nullptr;
       return false;
     }
     return true;
   };
-  bt_data_parse(ad, visit, &found);
-  return found != nullptr;
+  bt_data_parse(ad, visit, name);
+  if (*name == nullptr) {
+    return false;
+  }
+  *nameLen = strlen(kRailNamePrefix);
+  return strncasecmp(*name, kRailNamePrefix, *nameLen) == 0;
 }
 
-void scanCallback(const bt_addr_le_t *addr, int8_t rssi, uint8_t adv_type,
-                  struct net_buf_simple *buf) {
-  RailClient::onScanResult(addr, rssi, adv_type, buf);
+// Connectable advertisers seen during the current scan, keyed by address.
+// A legacy scan response does not say whether its advertiser is
+// connectable, so the connectable ones are remembered from their
+// advertising packets and the rail is connected to on the scan response
+// that carries its name.
+constexpr int kMaxSeen = 8;
+struct SeenEntry {
+  bt_addr_le_t addr;
+  bool connectable;
+  int64_t loggedAt;
+};
+SeenEntry seen[kMaxSeen] = {};
+
+bool sameAddr(const bt_addr_le_t *a, const bt_addr_le_t *b) {
+  return a->type == b->type &&
+         memcmp(a->a.val, b->a.val, sizeof(a->a.val)) == 0;
 }
+
+int findSeen(const bt_addr_le_t *addr) {
+  for (int i = 0; i < kMaxSeen; i++) {
+    if (seen[i].loggedAt != 0 && sameAddr(&seen[i].addr, addr)) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+// Slot for an address, reusing its entry or the oldest one when full.
+int slotFor(const bt_addr_le_t *addr) {
+  int found = findSeen(addr);
+  if (found >= 0) {
+    return found;
+  }
+  int oldest = 0;
+  for (int i = 0; i < kMaxSeen; i++) {
+    if (seen[i].loggedAt == 0) {
+      return i;
+    }
+    if (seen[i].loggedAt < seen[oldest].loggedAt) {
+      oldest = i;
+    }
+  }
+  return oldest;
+}
+
+const char *addrStr(const bt_addr_le_t *addr) {
+  static char buf[BT_ADDR_LE_STR_LEN];
+  bt_addr_le_to_str(addr, buf, sizeof(buf));
+  return buf;
+}
+
+void forgetSeen() {
+  for (int i = 0; i < kMaxSeen; i++) {
+    seen[i].loggedAt = 0;
+    seen[i].connectable = false;
+  }
+}
+
+// Remember the address and say whether it was logged in the last 10 s;
+// otherwise stamp it, so each device is logged once per 10 s.
+bool logOnce(const bt_addr_le_t *addr, bool connectable, bool hasName) {
+  int slot = slotFor(addr);
+  int64_t now = k_uptime_get();
+  seen[slot].addr = *addr;
+  if (connectable) {
+    seen[slot].connectable = true;
+  }
+  bool recent = seen[slot].loggedAt != 0 && now - seen[slot].loggedAt < 10000;
+  if (!recent && (hasName || connectable)) {
+    seen[slot].loggedAt = now;
+  }
+  return recent;
+}
+
+bool wasConnectable(const bt_addr_le_t *addr) {
+  int slot = findSeen(addr);
+  return slot >= 0 && seen[slot].connectable;
+}
+
+void scanRecv(const struct bt_le_scan_recv_info *info,
+              struct net_buf_simple *buf) {
+  RailClient::onScanResult(info, buf);
+}
+
+struct bt_le_scan_cb rail_scan_cb = {
+    .recv = scanRecv,
+};
 
 void connectedCallback(struct bt_conn *conn, uint8_t err) {
   if (isCentral(conn)) {
@@ -145,6 +234,7 @@ int RailClient::init() {
     LOG_ERR("bt_enable: %d", err);
     return err;
   }
+  bt_le_scan_cb_register(&rail_scan_cb);
   if (IS_ENABLED(CONFIG_BT_SETTINGS)) {
     settings_load();
   }
@@ -172,11 +262,12 @@ int RailClient::startScan() {
       .interval_coded = 0,
       .window_coded = 0,
   };
-  int err = bt_le_scan_start(&param, scanCallback);
+  int err = bt_le_scan_start(&param, nullptr);
   if (err != 0) {
     LOG_WRN("scan start: %d", err);
     return err;
   }
+  forgetSeen();
   setState(State::Scanning);
   return 0;
 }
@@ -201,34 +292,53 @@ int RailClient::disconnect() {
 
 // --- scanning / connection ---------------------------------------------------
 
-void RailClient::onScanResult(const bt_addr_le_t *addr, int8_t rssi,
-                              uint8_t adv_type, struct net_buf_simple *buf) {
+void RailClient::onScanResult(const struct bt_le_scan_recv_info *info,
+                              struct net_buf_simple *buf) {
   if (state_ != State::Scanning || conn_ != nullptr) {
     return;
   }
-  if (adv_type != BT_GAP_ADV_TYPE_ADV_IND &&
-      adv_type != BT_GAP_ADV_TYPE_ADV_SCAN_IND) {
+
+  const char *name = nullptr;
+  size_t prefixLen = 0;
+  bool isRail = advertisementNamesRail(buf, &name, &prefixLen);
+  bool isScanResponse = (info->adv_type == BT_GAP_ADV_TYPE_SCAN_RSP);
+  bool isConnectable = (info->adv_type == BT_GAP_ADV_TYPE_ADV_IND);
+
+  // The terminal shows each device once per 10 s, so a rail that does not
+  // advertise can be told from a remote that does not match it.
+  if (!logOnce(info->addr, isConnectable, name != nullptr)) {
+    if (name != nullptr) {
+      LOG_INF("seen %s rssi %d: %.*s", addrStr(info->addr), info->rssi, 31,
+              name);
+    } else if (isConnectable) {
+      LOG_INF("seen %s rssi %d: (unnamed)", addrStr(info->addr), info->rssi);
+    }
+  }
+
+  if (!isRail) {
     return;
   }
-  if (!advertisementNamesRail(buf)) {
+  // The rail's name arrives in its scan response; connect once the same
+  // address has also been seen advertising as connectable.
+  if (!isConnectable && !wasConnectable(info->addr)) {
     return;
   }
 
-  LOG_INF("rail found (rssi %d), connecting", rssi);
+  LOG_INF("rail found (rssi %d), connecting", info->rssi);
   int err = bt_le_scan_stop();
   if (err != 0) {
     LOG_WRN("scan stop: %d", err);
   }
   setState(State::Connecting);
 
-  // Scan continuously for 2 s (interval/window in 0.625 ms units).
+  // Scan continuously for up to 5 s (interval and window in 0.625 ms units).
   struct bt_conn_le_create_param create =
       BT_CONN_LE_CREATE_PARAM_INIT(BT_CONN_LE_OPT_NONE, 0x0060, 0x0060);
   create.timeout = 0x1388; // 5 s
   struct bt_le_conn_param conn_param =
       BT_LE_CONN_PARAM_INIT(BT_GAP_INIT_CONN_INT_MIN, BT_GAP_INIT_CONN_INT_MAX,
                             0, BT_GAP_MS_TO_CONN_TIMEOUT(4000));
-  err = bt_conn_le_create(addr, &create, &conn_param, &conn_);
+  err = bt_conn_le_create(info->addr, &create, &conn_param, &conn_);
   if (err != 0) {
     LOG_WRN("connect: %d", err);
     conn_ = nullptr;

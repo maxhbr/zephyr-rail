@@ -48,8 +48,8 @@ public:
   // Bluetooth callbacks (public for the C trampolines)
   static void onConnected(struct bt_conn *conn, uint8_t err);
   static void onDisconnected(struct bt_conn *conn, uint8_t reason);
-  static void onScanResult(const bt_addr_le_t *addr, int8_t rssi,
-                           uint8_t adv_type, struct net_buf_simple *buf);
+  static void onScanResult(const struct bt_le_scan_recv_info *info,
+                           struct net_buf_simple *buf);
   static uint8_t onDiscover(struct bt_conn *conn,
                             const struct bt_gatt_attr *attr,
                             struct bt_gatt_discover_params *params);
