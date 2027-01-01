@@ -216,12 +216,15 @@ void pushState(int state) {
 }
 
 lv_obj_t *makeLabel(lv_obj_t *parent, const char *text, int x, int y,
-                    int width = 0) {
+                    int width = 0, bool wrap = false) {
   lv_obj_t *label = lv_label_create(parent);
   lv_label_set_text(label, text);
   lv_obj_set_pos(label, x, y);
   if (width > 0) {
     lv_obj_set_width(label, width);
+  }
+  if (wrap) {
+    lv_label_set_long_mode(label, LV_LABEL_LONG_WRAP);
   }
   return label;
 }
@@ -392,6 +395,200 @@ void onRailStatusTrampoline(const char *data, size_t len, void *user) {
 
 namespace Ui {
 
+namespace {
+
+// --- panes ------------------------------------------------------------------
+// Order is the order of the back/forward buttons.
+
+enum class Pane { Setup, Move, Check, Stack, Status, Count };
+
+const char *paneNames[] = {"Setup", "Move", "Check", "Stack", "Status"};
+lv_obj_t *paneWidgets[static_cast<int>(Pane::Count)] = {};
+Pane currentPane = Pane::Setup;
+lv_obj_t *paneTitle = nullptr;
+lv_obj_t *picker = nullptr;
+
+// The button matrix only stores a pointer to its map, so the map must
+// outlive the widget: one button per row, ending with an empty string.
+const char *const *paneMap() {
+  static const char *map[2 * static_cast<int>(Pane::Count) + 1];
+  static bool built = false;
+  if (!built) {
+    for (int i = 0; i < static_cast<int>(Pane::Count); i++) {
+      map[2 * i] = paneNames[i];
+      map[2 * i + 1] = "\n";
+    }
+    map[2 * static_cast<int>(Pane::Count)] = "";
+    built = true;
+  }
+  return map;
+}
+
+void showPane(Pane pane) {
+  if (pane < Pane::Setup || pane >= Pane::Count) {
+    return;
+  }
+  currentPane = pane;
+  for (int i = 0; i < static_cast<int>(Pane::Count); i++) {
+    lv_obj_add_flag(paneWidgets[i], LV_OBJ_FLAG_HIDDEN);
+  }
+  lv_obj_remove_flag(paneWidgets[static_cast<int>(pane)], LV_OBJ_FLAG_HIDDEN);
+  lv_label_set_text(lv_obj_get_child(paneTitle, 0),
+                    paneNames[static_cast<int>(pane)]);
+}
+
+void onPaneBack(lv_event_t *e) {
+  ARG_UNUSED(e);
+  int i = static_cast<int>(currentPane);
+  showPane(static_cast<Pane>(i > 0 ? i - 1 : 0));
+}
+
+void onPaneForward(lv_event_t *e) {
+  ARG_UNUSED(e);
+  int i = static_cast<int>(currentPane);
+  if (i + 1 < static_cast<int>(Pane::Count)) {
+    showPane(static_cast<Pane>(i + 1));
+  }
+}
+
+// The picker is closed from inside an event callback of one of its own
+// buttons, so it must not be deleted at once: LVGL is still working on
+// the button. Defer the deletion to the next LVGL tick.
+void closePicker() {
+  if (picker != nullptr) {
+    lv_obj_t *closing = picker;
+    picker = nullptr;
+    lv_obj_add_flag(closing, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_delete_async(closing);
+  }
+}
+
+void onPanePicked(lv_event_t *e) {
+  uint32_t id = *static_cast<uint32_t *>(lv_event_get_param(e));
+  closePicker();
+  showPane(static_cast<Pane>(id));
+}
+
+void onPaneTitle(lv_event_t *e) {
+  ARG_UNUSED(e);
+  if (picker != nullptr) {
+    return;
+  }
+
+  // A modal box with one button per pane.
+  picker = lv_obj_create(lv_screen_active());
+  lv_obj_set_size(picker, 200, 200);
+  lv_obj_center(picker);
+  lv_obj_set_style_bg_color(picker, lv_color_white(), 0);
+  lv_obj_set_style_border_width(picker, 2, 0);
+  lv_obj_set_style_radius(picker, 8, 0);
+  lv_obj_set_style_pad_all(picker, 8, 0);
+  lv_obj_set_scrollbar_mode(picker, LV_SCROLLBAR_MODE_OFF);
+  lv_obj_clear_flag(picker, LV_OBJ_FLAG_SCROLLABLE);
+
+  lv_obj_t *title = makeLabel(picker, "Go to", 0, 0);
+  lv_obj_center(title);
+
+  lv_obj_t *buttons = lv_buttonmatrix_create(picker);
+  lv_obj_set_size(buttons, 184, 150);
+  lv_obj_align(buttons, LV_ALIGN_BOTTOM_MID, 0, 0);
+  lv_buttonmatrix_set_map(buttons, paneMap());
+  lv_obj_add_event_cb(buttons, onPanePicked, LV_EVENT_VALUE_CHANGED, nullptr);
+
+  // Closing the picker by tapping outside it is not possible with a plain
+  // object, so any pane button also closes it (see onPanePicked); tapping
+  // the title again reopens it.
+}
+
+// --- pane contents -----------------------------------------------------------
+
+void buildSetupPane(lv_obj_t *pane) {
+  makeLabel(pane, "Wait before shot", 4, 8);
+  w.waitBefore = makeSpinStepper(pane, 130, 6, 0, 60000, 500);
+  makeLabel(pane, "Wait after shot", 4, 56);
+  w.waitAfter = makeSpinStepper(pane, 130, 54, 0, 60000, 300);
+
+  makeLabel(pane, "Speed", 4, 108);
+  w.speedDropdown = lv_dropdown_create(pane);
+  lv_obj_set_pos(w.speedDropdown, 130, 100);
+  lv_obj_set_size(w.speedDropdown, 90, 36);
+  lv_dropdown_set_options(w.speedDropdown, "slow\nmedium\nfast");
+  lv_dropdown_set_selected(w.speedDropdown, 1);
+
+  makeButton(pane, "Apply waits + speed", 4, 140, 200, 28, onApplySetup);
+  w.connectBtn = makeButton(pane, "Connect", 212, 140, 104, 28, onConnect);
+}
+
+void buildMovePane(lv_obj_t *pane) {
+  makeLabel(pane, "Step", 4, 14);
+  w.stepDropdown = lv_dropdown_create(pane);
+  lv_obj_set_pos(w.stepDropdown, 60, 6);
+  lv_obj_set_size(w.stepDropdown, 80, 32);
+  lv_dropdown_set_options(w.stepDropdown, "1um\n10um\n50um\n100um");
+  lv_dropdown_set_selected(w.stepDropdown, 1);
+
+  makeLabel(pane, "Jog", 4, 66);
+  makeButton(pane, "<<", 60, 56, 88, 48, onJogMinus);
+  makeButton(pane, ">>", 152, 56, 88, 48, onJogPlus);
+
+  makeLabel(pane, "Lower bound", 4, 126);
+  makeButton(pane, "Set here", 130, 118, 90, 28, onSetLowerHere);
+  makeLabel(pane, "Upper bound", 4, 158);
+  makeButton(pane, "Set here", 130, 150, 90, 28, onSetUpperHere);
+}
+
+void buildCheckPane(lv_obj_t *pane) {
+  makeLabel(pane, "Position within bounds", 4, 8);
+  w.pctValue = makeLabel(pane, "--%", 236, 8, 80);
+  lv_obj_set_style_text_align(w.pctValue, LV_TEXT_ALIGN_RIGHT, 0);
+
+  w.pctSlider = lv_slider_create(pane);
+  lv_obj_set_pos(w.pctSlider, 12, 40);
+  lv_obj_set_size(w.pctSlider, 296, 20);
+  lv_slider_set_range(w.pctSlider, 0, 100);
+  lv_slider_set_value(w.pctSlider, 50, LV_ANIM_OFF);
+  lv_obj_add_event_cb(w.pctSlider, onPctSlider, LV_EVENT_VALUE_CHANGED,
+                      nullptr);
+  lv_obj_add_event_cb(w.pctSlider, onPctSlider, LV_EVENT_RELEASED, nullptr);
+
+  makeButton(pane, "Go to 0%", 4, 76, 150, 40, onGoLower);
+  makeButton(pane, "Go to 100%", 166, 76, 150, 40, onGoUpper);
+
+  makeLabel(pane, "Bounds", 4, 132);
+  w.boundsLabel = makeLabel(pane, "-- .. -- um", 80, 132, 236);
+  makeLabel(pane, "Target", 4, 156);
+  w.targetLabel = makeLabel(pane, "--", 80, 156, 236);
+}
+
+void buildStackPane(lv_obj_t *pane) {
+  makeLabel(pane, "Step size (um)", 4, 14);
+  w.stackStep = makeSpinStepper(pane, 140, 10, 1, 1000, 5);
+  makeButton(pane, "Start", 228, 6, 88, 36, onStackStep);
+
+  makeLabel(pane, "Number of shots", 4, 68);
+  w.stackCount = makeSpinStepper(pane, 140, 64, 1, 999, 50);
+  makeButton(pane, "Start", 228, 60, 88, 36, onStackCount);
+
+  w.stackLabel = makeLabel(pane, "Stack idle", 4, 124, 200);
+  w.stackBar = lv_bar_create(pane);
+  lv_obj_set_pos(w.stackBar, 4, 152);
+  lv_obj_set_size(w.stackBar, 312, 16);
+  lv_bar_set_range(w.stackBar, 0, 100);
+  lv_bar_set_value(w.stackBar, 0, LV_ANIM_OFF);
+}
+
+void buildStatusPane(lv_obj_t *pane) {
+  makeLabel(pane, "Rail says", 4, 8);
+  w.lastMsg = makeLabel(pane, "", 4, 34, 312, true);
+  makeButton(pane, "Camera shoot", 4, 70, 152, 36, onShoot);
+  makeButton(pane, "Camera record", 164, 70, 152, 36, onRecord);
+
+  w.stopBtn = makeButton(pane, "STOP", 4, 126, 312, 44, onStop);
+  lv_obj_set_style_bg_color(w.stopBtn, lv_palette_main(LV_PALETTE_RED), 0);
+}
+
+} // namespace
+
 void init() {
   lvgl_lock();
   if (uiReady) {
@@ -417,86 +614,30 @@ void init() {
   w.posLabel = makeLabel(screen, "--", 186, 6, 132);
   lv_obj_set_style_text_align(w.posLabel, LV_TEXT_ALIGN_RIGHT, 0);
 
-  // Pages (y 28..176)
-  lv_obj_t *tabs = lv_tabview_create(screen);
-  lv_obj_set_pos(tabs, 0, 28);
-  lv_obj_set_size(tabs, 320, 150);
-  lv_tabview_set_tab_bar_position(tabs, LV_DIR_TOP);
-  lv_obj_set_style_height(lv_tabview_get_tab_bar(tabs), 26, 0);
-  lv_obj_set_style_text_font(lv_tabview_get_tab_bar(tabs), LV_FONT_DEFAULT, 0);
-  lv_obj_set_style_pad_all(lv_tabview_get_content(tabs), 4, 0);
+  // Navigation bar (y 28..64): back, current pane, forward
+  makeButton(screen, "<", 0, 30, 64, 32, onPaneBack);
+  paneTitle = makeButton(screen, paneNames[static_cast<int>(Pane::Setup)], 68,
+                         30, 184, 32, onPaneTitle);
+  makeButton(screen, ">", 256, 30, 64, 32, onPaneForward);
 
-  lv_obj_t *move = lv_tabview_add_tab(tabs, "Move");
-  lv_obj_t *stack = lv_tabview_add_tab(tabs, "Stack");
-  lv_obj_t *setup = lv_tabview_add_tab(tabs, "Setup");
-
-  // Move page
-  makeLabel(move, "Step", 4, 14);
-  w.stepDropdown = lv_dropdown_create(move);
-  lv_obj_set_pos(w.stepDropdown, 44, 6);
-  lv_obj_set_size(w.stepDropdown, 64, 32);
-  lv_dropdown_set_options(w.stepDropdown, "1um\n10um\n50um\n100um");
-  lv_dropdown_set_selected(w.stepDropdown, 1);
-  makeButton(move, "-", 116, 6, 48, 32, onJogMinus);
-  makeButton(move, "+", 168, 6, 48, 32, onJogPlus);
-  makeButton(move, "Go 0%", 222, 6, 48, 32, onGoLower);
-  makeButton(move, "Go 100%", 272, 6, 48, 32, onGoUpper);
-
-  w.pctValue = makeLabel(move, "50%", 4, 56);
-  w.pctSlider = lv_slider_create(move);
-  lv_obj_set_pos(w.pctSlider, 44, 56);
-  lv_obj_set_size(w.pctSlider, 276, 16);
-  lv_slider_set_range(w.pctSlider, 0, 100);
-  lv_slider_set_value(w.pctSlider, 50, LV_ANIM_OFF);
-  lv_obj_add_event_cb(w.pctSlider, onPctSlider, LV_EVENT_VALUE_CHANGED,
-                      nullptr);
-  lv_obj_add_event_cb(w.pctSlider, onPctSlider, LV_EVENT_RELEASED, nullptr);
-
-  makeLabel(move, "Target", 4, 88);
-  w.targetLabel = makeLabel(move, "--", 60, 88, 116);
-  makeLabel(move, "Bounds", 180, 88);
-  w.boundsLabel = makeLabel(move, "-- .. -- um", 236, 88, 84);
-  makeButton(move, "Lower=here", 4, 112, 112, 28, onSetLowerHere);
-  makeButton(move, "Upper=here", 120, 112, 112, 28, onSetUpperHere);
-
-  // Stack page
-  makeLabel(stack, "Step um", 4, 10);
-  w.stackStep = makeSpinStepper(stack, 60, 10, 1, 1000, 5);
-  makeButton(stack, "Start", 236, 6, 84, 32, onStackStep);
-
-  makeLabel(stack, "Shots", 4, 58);
-  w.stackCount = makeSpinStepper(stack, 60, 58, 1, 999, 50);
-  makeButton(stack, "Start", 236, 54, 84, 32, onStackCount);
-
-  makeButton(stack, "Rec", 4, 100, 48, 28, onRecord);
-  w.stackLabel = makeLabel(stack, "Stack idle", 60, 104, 100);
-  w.stackBar = lv_bar_create(stack);
-  lv_obj_set_pos(w.stackBar, 160, 108);
-  lv_obj_set_size(w.stackBar, 160, 14);
-  lv_bar_set_range(w.stackBar, 0, 100);
-  lv_bar_set_value(w.stackBar, 0, LV_ANIM_OFF);
-
-  // Setup page
-  makeLabel(setup, "Before", 4, 14);
-  w.waitBefore = makeSpinStepper(setup, 64, 10, 0, 60000, 500, 70);
-  makeLabel(setup, "After", 4, 54);
-  w.waitAfter = makeSpinStepper(setup, 64, 50, 0, 60000, 300, 70);
-
-  makeLabel(setup, "Speed", 4, 96);
-  w.speedDropdown = lv_dropdown_create(setup);
-  lv_obj_set_pos(w.speedDropdown, 64, 88);
-  lv_obj_set_size(w.speedDropdown, 82, 34);
-  lv_dropdown_set_options(w.speedDropdown, "slow\nmedium\nfast");
-  lv_dropdown_set_selected(w.speedDropdown, 1);
-  makeButton(setup, "Apply", 154, 88, 76, 34, onApplySetup);
-  makeButton(setup, "Shoot", 236, 88, 84, 34, onShoot);
-
-  // Bottom bar (y 178..240): last reply, connect, stop
-  makeLabel(screen, "Rail says:", 4, 186);
-  w.lastMsg = makeLabel(screen, "", 72, 186, 160);
-  w.connectBtn = makeButton(screen, "Connect", 236, 180, 84, 24, onConnect);
-  w.stopBtn = makeButton(screen, "STOP", 4, 210, 316, 30, onStop);
-  lv_obj_set_style_bg_color(w.stopBtn, lv_palette_main(LV_PALETTE_RED), 0);
+  // Panes (y 64..240), one visible at a time
+  for (int i = 0; i < static_cast<int>(Pane::Count); i++) {
+    lv_obj_t *pane = lv_obj_create(screen);
+    lv_obj_set_pos(pane, 0, 64);
+    lv_obj_set_size(pane, 320, 176);
+    lv_obj_set_style_pad_all(pane, 0, 0);
+    lv_obj_set_style_border_width(pane, 0, 0);
+    lv_obj_set_style_bg_opa(pane, LV_OPA_TRANSP, 0);
+    lv_obj_set_scrollbar_mode(pane, LV_SCROLLBAR_MODE_OFF);
+    lv_obj_clear_flag(pane, LV_OBJ_FLAG_SCROLLABLE);
+    paneWidgets[i] = pane;
+  }
+  buildSetupPane(paneWidgets[static_cast<int>(Pane::Setup)]);
+  buildMovePane(paneWidgets[static_cast<int>(Pane::Move)]);
+  buildCheckPane(paneWidgets[static_cast<int>(Pane::Check)]);
+  buildStackPane(paneWidgets[static_cast<int>(Pane::Stack)]);
+  buildStatusPane(paneWidgets[static_cast<int>(Pane::Status)]);
+  showPane(Pane::Setup);
 
   applyRailState(RailLink::state());
   RailLink::setStateListener(onRailStateTrampoline, nullptr);
