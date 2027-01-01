@@ -157,8 +157,7 @@ struct Widgets {
   lv_obj_t *stepDropdown;
   lv_obj_t *pctSlider;
   lv_obj_t *pctValue;
-  lv_obj_t *stackStep;
-  lv_obj_t *stackCount;
+  lv_obj_t *stackPreset;
   NumberField *waitBefore;
   NumberField *waitAfter;
   lv_obj_t *speedDropdown;
@@ -512,15 +511,99 @@ void onGoUpper(lv_event_t *e) {
   RailLink::sendCommand("rail go_pct 100");
 }
 
-void onStackStep(lv_event_t *e) {
-  ARG_UNUSED(e);
-  RailLink::sendCommand("rail stack_nm %d", lv_spinbox_get_value(w.stackStep));
+// The stack presets of the web interface, in its order: step sizes in
+// nanometres first, then shot counts. Index 2 (2 um) is the default there.
+struct StackPreset {
+  bool byCount;
+  int32_t value; // nanometres for a step size, shots for a count
+  const char *label;
+};
+const StackPreset kStackPresets[] = {
+    {false, 10000, "Step size 10 um - 4-5x"},
+    {false, 5000, "Step size 5 um"},
+    {false, 2000, "Step size 2 um - 10x"},
+    {false, 1000, "Step size 1 um - 20-50x"},
+    {false, 750, "Step size 0.75 um"},
+    {false, 500, "Step size 0.5 um"},
+    {false, 200, "Step size 0.2 um"},
+    {false, 100, "Step size 0.1 um"},
+    {true, 20, "Count 20"},
+    {true, 30, "Count 30"},
+    {true, 50, "Count 50"},
+    {true, 100, "Count 100"},
+    {true, 300, "Count 300"},
+    {true, 500, "Count 500"},
+    {true, 1000, "Count 1000"},
+    {true, 2000, "Count 2000"},
+};
+constexpr int kStackPresetCount =
+    sizeof(kStackPresets) / sizeof(kStackPresets[0]);
+constexpr int kStackPresetDefault = 2;
+
+// The dropdown lists the labels, one per line, in one string. It is built
+// once and the dropdown only keeps a pointer to it.
+const char *stackPresetOptions() {
+  static char options[512];
+  static bool built = false;
+  if (!built) {
+    size_t used = 0;
+    for (int i = 0; i < kStackPresetCount; i++) {
+      int n = snprintf(options + used, sizeof(options) - used, "%s%s",
+                       i == 0 ? "" : "\n", kStackPresets[i].label);
+      if (n < 0 || static_cast<size_t>(n) >= sizeof(options) - used) {
+        break;
+      }
+      used += n;
+    }
+    built = true;
+  }
+  return options;
 }
 
-void onStackCount(lv_event_t *e) {
+// The dropdown positions and sizes its list when it opens, after the
+// READY event, so adjustments to the list are deferred to the next LVGL
+// tick.
+void placeDropdownList(void *data) {
+  lv_obj_t *l = static_cast<lv_obj_t *>(data);
+  if (l == nullptr || !lv_obj_is_valid(l)) {
+    return;
+  }
+  lv_obj_set_style_text_font(l, &lv_font_montserrat_12, 0);
+  lv_obj_set_style_text_line_space(l, 0, 0);
+  lv_obj_set_style_pad_all(l, 2, 0);
+  lv_obj_set_pos(l, 2, 2);
+  lv_obj_set_size(l, LV_HOR_RES - 4, LV_VER_RES - 4);
+  // The dropdown scrolls the list to the selected option, which would hide
+  // the options above it; show the list from its first option instead.
+  lv_obj_scroll_to_y(l, 0, LV_ANIM_OFF);
+}
+
+// A dropdown's list drawn over the whole screen, from the top, so every
+// option is reachable: the list is one label and does not scroll, and the
+// options would otherwise be cut off at the bottom of the screen. It
+// covers the dropdown and the navigation bar while it is open.
+void onDropdownListOverScreen(lv_event_t *e) {
+  lv_obj_t *dropdown = static_cast<lv_obj_t *>(lv_event_get_target(e));
+  lv_obj_t *list = lv_dropdown_get_list(dropdown);
+  if (list == nullptr) {
+    return;
+  }
+  lv_async_call(placeDropdownList, list);
+}
+
+void onStackStart(lv_event_t *e) {
   ARG_UNUSED(e);
-  RailLink::sendCommand("rail stack_count %d",
-                        lv_spinbox_get_value(w.stackCount));
+  uint32_t selected = lv_dropdown_get_selected(w.stackPreset);
+  if (selected >= kStackPresetCount) {
+    return;
+  }
+  const StackPreset &preset = kStackPresets[selected];
+  if (preset.byCount) {
+    RailLink::sendCommand("rail stack_count %d",
+                          static_cast<int>(preset.value));
+  } else {
+    RailLink::sendCommand("rail stack_nm %d", static_cast<int>(preset.value));
+  }
 }
 
 void onSetLowerHere(lv_event_t *e) {
@@ -734,18 +817,22 @@ void buildCheckPane(lv_obj_t *pane) {
 }
 
 void buildStackPane(lv_obj_t *pane) {
-  makeLabel(pane, "Step size (um)", 4, 14);
-  w.stackStep = makeSpinStepper(pane, 140, 10, 1, 1000, 5);
-  makeButton(pane, "Start", 228, 6, 88, 36, onStackStep);
+  makeLabel(pane, "Stack", 4, 12);
+  w.stackPreset = lv_dropdown_create(pane);
+  lv_obj_set_pos(w.stackPreset, 4, 34);
+  lv_obj_set_size(w.stackPreset, 312, 44);
+  lv_dropdown_set_options_static(w.stackPreset, stackPresetOptions());
+  lv_dropdown_set_selected(w.stackPreset, kStackPresetDefault);
+  lv_obj_add_event_cb(w.stackPreset, onDropdownListOverScreen, LV_EVENT_READY,
+                      nullptr);
+  lv_obj_set_style_text_font(w.stackPreset, LV_FONT_DEFAULT, 0);
 
-  makeLabel(pane, "Number of shots", 4, 68);
-  w.stackCount = makeSpinStepper(pane, 140, 64, 1, 999, 50);
-  makeButton(pane, "Start", 228, 60, 88, 36, onStackCount);
+  makeButton(pane, "Start stack", 4, 92, 312, 48, onStackStart);
 
-  w.stackLabel = makeLabel(pane, "Stack idle", 4, 124, 200);
+  w.stackLabel = makeLabel(pane, "Stack idle", 4, 150, 200);
   w.stackBar = lv_bar_create(pane);
-  lv_obj_set_pos(w.stackBar, 4, 152);
-  lv_obj_set_size(w.stackBar, 312, 16);
+  lv_obj_set_pos(w.stackBar, 4, 178);
+  lv_obj_set_size(w.stackBar, 312, 14);
   lv_bar_set_range(w.stackBar, 0, 100);
   lv_bar_set_value(w.stackBar, 0, LV_ANIM_OFF);
 }
