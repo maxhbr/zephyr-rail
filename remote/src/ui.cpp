@@ -17,6 +17,126 @@ namespace {
 constexpr const char *kUm = " um";
 constexpr size_t kLineMax = 96;
 
+// A read-only number field: a button that shows the value without leading
+// zeros and opens a popup with a spinbox, -/+ buttons and OK/Cancel to
+// change it. The value lives here, not in the spinbox.
+struct NumberField {
+  int32_t value = 0;
+  int32_t minimum = 0;
+  int32_t maximum = 100;
+  int32_t step = 1;
+  lv_obj_t *button = nullptr;
+  lv_obj_t *popup = nullptr;
+  lv_obj_t *spinbox = nullptr;
+};
+
+// The user data of the object an event was sent for (set with
+// lv_obj_set_user_data). The event's own user data is a different slot:
+// it is the pointer given to lv_obj_add_event_cb.
+void *objectUserData(lv_event_t *e) {
+  return lv_obj_get_user_data(static_cast<lv_obj_t *>(lv_event_get_target(e)));
+}
+
+lv_obj_t *makeLabel(lv_obj_t *parent, const char *text, int x, int y, int width,
+                    bool wrap);
+lv_obj_t *makeButton(lv_obj_t *parent, const char *text, int x, int y, int wid,
+                     int hei, lv_event_cb_t cb);
+
+void numberFieldShow(NumberField *field) {
+  char text[16];
+  snprintf(text, sizeof(text), "%d", static_cast<int>(field->value));
+  lv_label_set_text(lv_obj_get_child(field->button, 0), text);
+}
+
+void numberFieldClose(NumberField *field) {
+  if (field->popup != nullptr) {
+    lv_obj_t *closing = field->popup;
+    field->popup = nullptr;
+    lv_obj_add_flag(closing, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_delete_async(closing);
+  }
+}
+
+void onNumberFieldOk(lv_event_t *e) {
+  auto *field = static_cast<NumberField *>(objectUserData(e));
+  field->value = lv_spinbox_get_value(field->spinbox);
+  numberFieldShow(field);
+  numberFieldClose(field);
+}
+
+void onNumberFieldCancel(lv_event_t *e) {
+  auto *field = static_cast<NumberField *>(objectUserData(e));
+  numberFieldClose(field);
+}
+
+void onNumberFieldMinus(lv_event_t *e) {
+  lv_spinbox_decrement(static_cast<lv_obj_t *>(objectUserData(e)));
+}
+
+void onNumberFieldPlus(lv_event_t *e) {
+  lv_spinbox_increment(static_cast<lv_obj_t *>(objectUserData(e)));
+}
+
+void onNumberFieldOpen(lv_event_t *e) {
+  auto *field = static_cast<NumberField *>(objectUserData(e));
+  if (field->popup != nullptr) {
+    return;
+  }
+
+  lv_obj_t *popup = lv_obj_create(lv_screen_active());
+  field->popup = popup;
+  lv_obj_set_size(popup, 260, 150);
+  lv_obj_center(popup);
+  lv_obj_set_style_bg_color(popup, lv_color_white(), 0);
+  lv_obj_set_style_border_width(popup, 2, 0);
+  lv_obj_set_style_radius(popup, 8, 0);
+  lv_obj_set_style_pad_all(popup, 8, 0);
+  lv_obj_set_scrollbar_mode(popup, LV_SCROLLBAR_MODE_OFF);
+  lv_obj_clear_flag(popup, LV_OBJ_FLAG_SCROLLABLE);
+
+  lv_obj_t *spin = lv_spinbox_create(popup);
+  field->spinbox = spin;
+  lv_obj_set_pos(spin, 72, 8);
+  lv_obj_set_size(spin, 116, 40);
+  lv_spinbox_set_digit_format(spin, 5, 0);
+  lv_spinbox_set_rollover(spin, false);
+  lv_spinbox_set_step(spin, field->step);
+  lv_spinbox_set_range(spin, field->minimum, field->maximum);
+  lv_spinbox_set_value(spin, field->value);
+
+  lv_obj_t *minus = makeButton(popup, "-", 8, 8, 56, 40, onNumberFieldMinus);
+  lv_obj_t *plus = makeButton(popup, "+", 196, 8, 56, 40, onNumberFieldPlus);
+  lv_obj_set_user_data(minus, spin);
+  lv_obj_set_user_data(plus, spin);
+
+  lv_obj_t *ok = makeButton(popup, "OK", 8, 60, 118, 40, onNumberFieldOk);
+  lv_obj_t *cancel =
+      makeButton(popup, "Cancel", 134, 60, 118, 40, onNumberFieldCancel);
+  lv_obj_set_user_data(ok, field);
+  lv_obj_set_user_data(cancel, field);
+  lv_obj_set_user_data(spin, field);
+}
+
+NumberField *makeNumberField(lv_obj_t *parent, int x, int y, int wid, int hei,
+                             int32_t minimum, int32_t maximum, int32_t step,
+                             int32_t value) {
+  // A fixed pool instead of new: the UI has a handful of fields.
+  static NumberField pool[8];
+  static int used = 0;
+  if (used >= 8) {
+    return nullptr;
+  }
+  NumberField *field = &pool[used++];
+  field->minimum = minimum;
+  field->maximum = maximum;
+  field->step = step;
+  field->value = value;
+  field->button = makeButton(parent, "", x, y, wid, hei, onNumberFieldOpen);
+  lv_obj_set_user_data(field->button, field);
+  numberFieldShow(field);
+  return field;
+}
+
 struct Widgets {
   lv_obj_t *statusDot;
   lv_obj_t *statusLabel;
@@ -35,8 +155,8 @@ struct Widgets {
   lv_obj_t *pctValue;
   lv_obj_t *stackStep;
   lv_obj_t *stackCount;
-  lv_obj_t *waitBefore;
-  lv_obj_t *waitAfter;
+  NumberField *waitBefore;
+  NumberField *waitAfter;
   lv_obj_t *speedDropdown;
 };
 
@@ -268,11 +388,11 @@ lv_obj_t *makeSpinStepper(lv_obj_t *parent, int x, int y, int min, int max,
 }
 
 void onDecrement(lv_event_t *e) {
-  lv_spinbox_decrement(static_cast<lv_obj_t *>(lv_event_get_user_data(e)));
+  lv_spinbox_decrement(static_cast<lv_obj_t *>(objectUserData(e)));
 }
 
 void onIncrement(lv_event_t *e) {
-  lv_spinbox_increment(static_cast<lv_obj_t *>(lv_event_get_user_data(e)));
+  lv_spinbox_increment(static_cast<lv_obj_t *>(objectUserData(e)));
 }
 
 void onStop(lv_event_t *e) {
@@ -360,9 +480,9 @@ void onSetUpperHere(lv_event_t *e) {
 void onApplySetup(lv_event_t *e) {
   ARG_UNUSED(e);
   RailLink::sendCommand("rail wait_before %d",
-                        lv_spinbox_get_value(w.waitBefore));
+                        static_cast<int>(w.waitBefore->value));
   RailLink::sendCommand("rail wait_after %d",
-                        lv_spinbox_get_value(w.waitAfter));
+                        static_cast<int>(w.waitAfter->value));
   static const char *presets[] = {"slow", "medium", "fast"};
   uint32_t speed = lv_dropdown_get_selected(w.speedDropdown);
   RailLink::sendCommand("rail set_speed %s", presets[speed < 3 ? speed : 1]);
@@ -503,10 +623,10 @@ void onPaneTitle(lv_event_t *e) {
 // --- pane contents -----------------------------------------------------------
 
 void buildSetupPane(lv_obj_t *pane) {
-  makeLabel(pane, "Wait before shot", 4, 8);
-  w.waitBefore = makeSpinStepper(pane, 130, 6, 0, 60000, 500);
-  makeLabel(pane, "Wait after shot", 4, 56);
-  w.waitAfter = makeSpinStepper(pane, 130, 54, 0, 60000, 300);
+  makeLabel(pane, "Wait before shot", 4, 14);
+  w.waitBefore = makeNumberField(pane, 160, 6, 156, 36, 0, 60000, 100, 500);
+  makeLabel(pane, "Wait after shot", 4, 62);
+  w.waitAfter = makeNumberField(pane, 160, 54, 156, 36, 0, 60000, 100, 300);
 
   makeLabel(pane, "Speed", 4, 108);
   w.speedDropdown = lv_dropdown_create(pane);
