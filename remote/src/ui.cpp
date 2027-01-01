@@ -775,22 +775,35 @@ void buildSetupPane(lv_obj_t *pane) {
   w.connectBtn = makeButton(pane, "Connect", 212, 140, 104, 28, onConnect);
 }
 
+// Two rows: above "<<", the step size, ">>" with large move buttons in a
+// 3:2:3 split; below "Set lower" and "Set upper".
 void buildMovePane(lv_obj_t *pane) {
-  makeLabel(pane, "Step", 4, 14);
+  constexpr int gap = 6;
+  constexpr int moveW = 120;
+  constexpr int stepW = 312 - 2 * moveW - 2 * gap; // 60
+  constexpr int topY = 8;
+  constexpr int topH = 84;
+
+  makeButton(pane, "<<", 4, topY, moveW, topH, onJogMinus);
+
   w.stepDropdown = lv_dropdown_create(pane);
-  lv_obj_set_pos(w.stepDropdown, 60, 6);
-  lv_obj_set_size(w.stepDropdown, 80, 32);
+  lv_obj_set_pos(w.stepDropdown, 4 + moveW + gap, topY);
+  lv_obj_set_size(w.stepDropdown, stepW, topH);
   lv_dropdown_set_options(w.stepDropdown, "1um\n10um\n50um\n100um");
   lv_dropdown_set_selected(w.stepDropdown, 1);
+  // The chosen step size, large in the middle of the row.
+  lv_obj_set_style_text_font(w.stepDropdown, &lv_font_montserrat_24, 0);
+  lv_obj_set_style_pad_all(w.stepDropdown, 4, 0);
+  lv_obj_add_event_cb(w.stepDropdown, onDropdownListOverScreen, LV_EVENT_READY,
+                      nullptr);
 
-  makeLabel(pane, "Jog", 4, 66);
-  makeButton(pane, "<<", 60, 56, 88, 48, onJogMinus);
-  makeButton(pane, ">>", 152, 56, 88, 48, onJogPlus);
+  makeButton(pane, ">>", 4 + moveW + gap + stepW + gap, topY, moveW, topH,
+             onJogPlus);
 
-  makeLabel(pane, "Lower bound", 4, 126);
-  makeButton(pane, "Set here", 130, 118, 90, 28, onSetLowerHere);
-  makeLabel(pane, "Upper bound", 4, 158);
-  makeButton(pane, "Set here", 130, 150, 90, 28, onSetUpperHere);
+  constexpr int bottomY = topY + topH + 12;
+  constexpr int bottomH = 60;
+  makeButton(pane, "Set lower", 4, bottomY, 152, bottomH, onSetLowerHere);
+  makeButton(pane, "Set upper", 164, bottomY, 152, bottomH, onSetUpperHere);
 }
 
 void buildCheckPane(lv_obj_t *pane) {
