@@ -135,6 +135,25 @@ in
     "-t"
     "flash"
   ])
+  # The rail remote (remote/) is a separate application with its own
+  # out-of-tree board (remote/boards/esp32s3_box3). Run from the repository
+  # root (the Justfile recipes take care of that).
+  (mkWestBuildCommand "esp32s3_box3-build" [
+    "--build-dir"
+    "builds/esp32s3_box3"
+    "-b"
+    "esp32s3_box3/esp32s3/procpu"
+    "remote"
+  ])
+  (mkWestBuildCommand "esp32s3_box3-build-and-flash" [
+    "--build-dir"
+    "builds/esp32s3_box3"
+    "-b"
+    "esp32s3_box3/esp32s3/procpu"
+    "remote"
+    "-t"
+    "flash"
+  ])
   (mkWestCommand "espressif-monitor" [
     "espressif"
     "monitor"

@@ -98,6 +98,18 @@ icl42-raytac-build:
 icl42-raytac-flash:
     west-raytac_an7002q_db_nrf5340_cpuapp-build-and-flash
 
+# --- Rail remote (ESP32-S3-BOX-3) --------------------------------------------
+
+# Build the rail remote, see remote/README.md
+[group('rail remote')]
+remote-build:
+    west-esp32s3_box3-build
+
+# Build and flash the rail remote over USB
+[group('rail remote')]
+remote-flash:
+    west-esp32s3_box3-build-and-flash
+
 # --- Firmware in general ------------------------------------------------------
 
 # Build the firmware for all rails and boards

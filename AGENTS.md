@@ -40,6 +40,7 @@ Prefer these commands over generic west calls - they automatically apply board-s
 - `west-xiao_ble-tmc5160-build` / `west-xiao_ble-tmc5160-build-and-flash` (rail with the TMC5160)
 - `west-xiao_esp32s3_esp32s3_procpu-build` / `west-xiao_esp32s3_esp32s3_procpu-build-and-flash`
 - `west-xiao_esp32c6_esp32c6_hpcore-build` / `west-xiao_esp32c6_esp32c6_hpcore-build-and-flash`
+- `west-esp32s3_box3-build` / `west-esp32s3_box3-build-and-flash` (the rail remote in `remote/`, run from the repository root)
 - `west-nrf54l15dk_nrf54l15_cpuapp-build` / `west-nrf54l15dk_nrf54l15_cpuapp-build-and-flash`
 - `west-raytac_an7002q_db_nrf5340_cpuapp-build` / `west-raytac_an7002q_db_nrf5340_cpuapp-build-and-flash`
 - `west-native_sim-build` / `west-native_sim-build-and-run` (for unit tests)
@@ -59,9 +60,15 @@ All board overlays are in `app/boards/`. Shield definitions are in `app/boards/s
 - `nrf54l15dk_nrf54l15_cpuapp` - nRF54L15 DK
 - `native_sim` - For unit tests without hardware
 
+The rail remote (`remote/`) targets the `esp32s3_box3/esp32s3/procpu` board. Zephyr v4.3.0 has no ESP32-S3-BOX-3 definition, so the board lives out-of-tree in `remote/boards/esp32s3_box3/` and `remote/CMakeLists.txt` adds it to `BOARD_ROOT`.
+
 The `gpio_stepper_rail` shield defines the stepper motor interface using the XIAO gpio connector pins (D3, D4, D5).
 
 The `tmc5160_rail` shield is the alternative for the rail with a TMC5160-BOB on SPI (D3 CSN, D4 DRV_ENN, D8-D10 SPI). Both shields provide the `stepper_motor` node, use exactly one of them.
+
+## Rail Remote (ESP32-S3-BOX-3)
+
+`remote/` is an independent Zephyr app with an LVGL UI that acts as a Bluetooth central to the rail. It speaks the PWA protocol (`rail ...` / `cam ...` commands, `ACK:`/`ERR:`/`STATE {json}` replies), so protocol changes in `app/src/pwa_service.cpp` must be mirrored in `remote/src/rail_client.cpp` and `remote/src/rail_status.cpp`. The rail requires an encrypted link, so the remote pairs and bonds (LE Secure Connections only). Build with `just remote-build`, see `remote/README.md`.
 
 ## Bluetooth Workflow
 
