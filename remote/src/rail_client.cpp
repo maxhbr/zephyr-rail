@@ -17,13 +17,6 @@ namespace {
 
 // Custom UUIDs of the rail's PWA service (see app/src/pwa_service.cpp)
 #define RAIL_SERVICE_UUID                                                      \
-  BT_UUID_INIT_128(0x12345634, 0x5678, 0x1234, 0x1234, 0x123456789abc)
-#define RAIL_CMD_UUID                                                          \
-  BT_UUID_INIT_128(0x12345635, 0x5678, 0x1234, 0x1234, 0x123456789abc)
-#define RAIL_STATUS_UUID                                                       \
-  BT_UUID_INIT_128(0x12345636, 0x5678, 0x1234, 0x1234, 0x123456789abc)
-
-#define RAIL_SERVICE_UUID                                                      \
   BT_UUID_128_ENCODE(0x12345634, 0x5678, 0x1234, 0x1234, 0x123456789abc)
 #define RAIL_CMD_UUID                                                          \
   BT_UUID_128_ENCODE(0x12345635, 0x5678, 0x1234, 0x1234, 0x123456789abc)
