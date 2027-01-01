@@ -1,0 +1,10 @@
+/*
+ * Rail remote on native_sim: the display is already 320x240 (the size the
+ * UI is laid out for) and the board wires SDL mouse input to LVGL.
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+&sdl_dc {
+	title = "ZephyrRail Remote";
+};
