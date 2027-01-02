@@ -58,6 +58,8 @@ int startScan() { return RailClient::startScan(); }
 
 int secondsRemaining() { return RailClient::secondsRemaining(); }
 
+uint16_t packetSize() { return RailClient::packetSize(); }
+
 int stopScan() { return RailClient::stopScan(); }
 
 int disconnect() { return RailClient::disconnect(); }

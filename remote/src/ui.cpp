@@ -256,6 +256,11 @@ lv_timer_t *statusPoll = nullptr;
 void statusPollTick(lv_timer_t *timer) {
   ARG_UNUSED(timer);
   if (RailLink::state() == RailLinkState::Ready) {
+    static int logged = 0;
+    if (logged < 3) {
+      logged++;
+      LOG_INF("packet size with the rail: %u", RailLink::packetSize());
+    }
     RailLink::sendCommand("rail status");
   }
 }

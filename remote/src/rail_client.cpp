@@ -299,6 +299,13 @@ int RailClient::secondsRemaining() {
   return left > 0 ? static_cast<int>((left + 999) / 1000) : 1;
 }
 
+uint16_t RailClient::packetSize() {
+  if (conn_ == nullptr) {
+    return 0;
+  }
+  return bt_gatt_get_mtu(conn_);
+}
+
 int RailClient::stopScan() {
   k_timer_stop(&scanTimeout_);
   if (state_ != State::Scanning) {

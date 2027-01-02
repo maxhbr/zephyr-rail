@@ -37,6 +37,9 @@ int startScan();
 /** Seconds left of the current search for a rail; 0 when not searching. */
 int secondsRemaining();
 
+/** Negotiated Bluetooth packet size with the rail; 0 when not connected. */
+uint16_t packetSize();
+
 /** Stop looking for a rail. No-op unless the state is Scanning. */
 int stopScan();
 

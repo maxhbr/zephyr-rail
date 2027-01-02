@@ -272,6 +272,8 @@ int secondsRemaining() {
   return leftMs > 0 ? static_cast<int>((leftMs + 999) / 1000) : 1;
 }
 
+uint16_t packetSize() { return rail.state == RailLinkState::Ready ? 247 : 0; }
+
 int stopScan() {
   if (rail.state == RailLinkState::Scanning) {
     setState(RailLinkState::Idle);

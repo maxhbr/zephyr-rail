@@ -40,6 +40,9 @@ public:
 
   /** Seconds left of the current search for a rail; 0 when not searching. */
   static int secondsRemaining();
+
+  /** Negotiated packet size with the rail; 0 when not connected. */
+  static uint16_t packetSize();
   static bool isReady() { return state_ == State::Ready; }
 
   /** Send an ASCII command, e.g. "rail go_nm 500". Needs State::Ready. */
