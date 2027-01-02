@@ -15,7 +15,7 @@ namespace {
 
 // The default font has no "µ" glyph, so micrometres are shown as "um".
 constexpr const char *kUm = " um";
-constexpr size_t kLineMax = 96;
+constexpr size_t kLineMax = 256; // a STATE line is about 210 characters
 
 // A read-only number field: a button that shows the value without leading
 // zeros and opens a popup with a spinbox, -/+ buttons and OK/Cancel to

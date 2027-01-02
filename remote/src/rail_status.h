@@ -14,7 +14,7 @@ struct RailStatus {
   enum class Kind { Ack, Error, State, Other };
 
   Kind kind = Kind::Other;
-  char text[96] = {0}; ///< raw line, truncated (for ACK/ERR/other display)
+  char text[256] = {0}; ///< raw line, truncated (for ACK/ERR/other display)
 
   std::optional<int32_t> position_nm;
   std::optional<int32_t> target_nm;
