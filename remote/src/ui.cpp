@@ -157,7 +157,8 @@ struct Widgets {
   lv_obj_t *stepArea;
   lv_obj_t *stepLabel;
   lv_obj_t *pctSlider;
-  lv_obj_t *pctValue;
+  lv_obj_t *errorLabel;
+  lv_obj_t *checkState;
   lv_obj_t *stackPreset;
   NumberField *waitBefore;
   NumberField *waitAfter;
@@ -280,6 +281,8 @@ void setRailControlsEnabled(bool enabled) {
   }
 }
 
+void refreshCheckReadout();
+
 void applyRailState(RailLinkState state) {
   setLabel(w.statusLabel, stateText(state));
   refreshConnectButton();
@@ -313,6 +316,7 @@ void applyRailStatus() {
       snprintf(text, sizeof(text), "-- .. -- um");
     }
     setLabel(w.boundsLabel, text);
+    refreshCheckReadout();
 
     setLabel(w.camLabel, g_status.cam_connected ? "CAM" : "no cam");
 
@@ -554,6 +558,57 @@ void onStepReleased(lv_event_t *e) {
   }
 }
 
+// The sliding error: how far the rail's position is from the target of the
+// slider, in nanometres. Empty when the bounds or the position are unknown.
+std::optional<int32_t> slidingErrorNm() {
+  if (!g_status.position_nm.has_value() || !g_status.lower_nm.has_value() ||
+      !g_status.upper_nm.has_value()) {
+    return std::nullopt;
+  }
+  int32_t span = *g_status.upper_nm - *g_status.lower_nm;
+  int32_t target =
+      *g_status.lower_nm + span * lv_slider_get_value(w.pctSlider) / 100;
+  return *g_status.position_nm - target;
+}
+
+// Shows the error in the big readout, and the slider target and the rail's
+// position in the state line.
+void refreshCheckReadout() {
+  if (w.pctSlider == nullptr) {
+    return;
+  }
+  std::optional<int32_t> error = slidingErrorNm();
+  if (!error.has_value()) {
+    setLabel(w.errorLabel, "--");
+    setLabel(w.checkState, "Waiting for the rail's position and bounds");
+    return;
+  }
+  char number[16];
+  char text[64];
+  formatMicrons(*error, number, sizeof(number));
+  snprintf(text, sizeof(text), "%s%s um", *error >= 0 ? "+" : "", number);
+  setLabel(w.errorLabel, text);
+
+  int32_t span = *g_status.upper_nm - *g_status.lower_nm;
+  int32_t target =
+      *g_status.lower_nm + span * lv_slider_get_value(w.pctSlider) / 100;
+  char targetText[16];
+  char positionText[16];
+  formatMicrons(target, targetText, sizeof(targetText));
+  formatMicrons(*g_status.position_nm, positionText, sizeof(positionText));
+  snprintf(text, sizeof(text), "Target %s um, position %s um", targetText,
+           positionText);
+  setLabel(w.checkState, text);
+}
+
+void onPctSlider(lv_event_t *e) {
+  // Send once when the finger is lifted, so the rail gets one target.
+  if (lv_event_get_code(e) == LV_EVENT_RELEASED) {
+    RailLink::sendCommand("rail go_pct %d", lv_slider_get_value(w.pctSlider));
+  }
+  refreshCheckReadout();
+}
+
 void onJogMinus(lv_event_t *e) {
   ARG_UNUSED(e);
   RailLink::sendCommand("rail go_nm %d", -jogStepNm());
@@ -562,28 +617,6 @@ void onJogMinus(lv_event_t *e) {
 void onJogPlus(lv_event_t *e) {
   ARG_UNUSED(e);
   RailLink::sendCommand("rail go_nm %d", jogStepNm());
-}
-
-void onPctSlider(lv_event_t *e) {
-  lv_obj_t *slider = static_cast<lv_obj_t *>(lv_event_get_target(e));
-  int value = lv_slider_get_value(slider);
-  char text[8];
-  snprintf(text, sizeof(text), "%d%%", value);
-  setLabel(w.pctValue, text);
-  // Send once when the finger is lifted, so the rail gets one target.
-  if (lv_event_get_code(e) == LV_EVENT_RELEASED) {
-    RailLink::sendCommand("rail go_pct %d", value);
-  }
-}
-
-void onGoLower(lv_event_t *e) {
-  ARG_UNUSED(e);
-  RailLink::sendCommand("rail go_pct 0");
-}
-
-void onGoUpper(lv_event_t *e) {
-  ARG_UNUSED(e);
-  RailLink::sendCommand("rail go_pct 100");
 }
 
 // The stack presets of the web interface, in its order: step sizes in
@@ -889,26 +922,30 @@ void buildMovePane(lv_obj_t *pane) {
 }
 
 void buildCheckPane(lv_obj_t *pane) {
-  makeLabel(pane, "Position within bounds", 4, 8);
-  w.pctValue = makeLabel(pane, "--%", 236, 8, 80);
-  lv_obj_set_style_text_align(w.pctValue, LV_TEXT_ALIGN_RIGHT, 0);
+  // The sliding error, the distance between the rail's position and the
+  // slider's target, in a big readout.
+  w.errorLabel = makeLabel(pane, "--", 4, 4, 312);
+  lv_obj_set_style_text_font(w.errorLabel, &lv_font_montserrat_24, 0);
+  lv_obj_set_style_text_align(w.errorLabel, LV_TEXT_ALIGN_CENTER, 0);
 
+  // A wide, tall slider: easy to grab with a finger.
   w.pctSlider = lv_slider_create(pane);
-  lv_obj_set_pos(w.pctSlider, 12, 40);
-  lv_obj_set_size(w.pctSlider, 296, 20);
+  lv_obj_set_pos(w.pctSlider, 16, 56);
+  lv_obj_set_size(w.pctSlider, 288, 36);
   lv_slider_set_range(w.pctSlider, 0, 100);
   lv_slider_set_value(w.pctSlider, 50, LV_ANIM_OFF);
+  lv_obj_set_style_min_height(w.pctSlider, 36, LV_PART_KNOB);
+  lv_obj_set_style_width(w.pctSlider, 28, LV_PART_KNOB);
   lv_obj_add_event_cb(w.pctSlider, onPctSlider, LV_EVENT_VALUE_CHANGED,
                       nullptr);
   lv_obj_add_event_cb(w.pctSlider, onPctSlider, LV_EVENT_RELEASED, nullptr);
+  makeLabel(pane, "0%", 4, 100, 40);
+  lv_obj_t *max = makeLabel(pane, "100%", 276, 100, 40);
+  lv_obj_set_style_text_align(max, LV_TEXT_ALIGN_RIGHT, 0);
 
-  makeButton(pane, "Go to 0%", 4, 76, 150, 40, onGoLower);
-  makeButton(pane, "Go to 100%", 166, 76, 150, 40, onGoUpper);
-
-  makeLabel(pane, "Bounds", 4, 132);
-  w.boundsLabel = makeLabel(pane, "-- .. -- um", 80, 132, 236);
-  makeLabel(pane, "Target", 4, 156);
-  w.targetLabel = makeLabel(pane, "--", 80, 156, 236);
+  // The state: the slider's target and the rail's position.
+  w.checkState = makeLabel(pane, "", 4, 150, 312);
+  lv_obj_set_style_text_align(w.checkState, LV_TEXT_ALIGN_CENTER, 0);
 }
 
 void buildStackPane(lv_obj_t *pane) {
