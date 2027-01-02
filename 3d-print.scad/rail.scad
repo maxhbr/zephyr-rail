@@ -505,11 +505,16 @@ module pcbMount(length=70, width=30, pcbOffset=-3) {
   }
 }
 
-module pcbDoubleMount() {
-  pcbMount(width=40, length=60);
+
+module bigPcbLeftMount() {
   mirror([1,0,0]) pcbMount(width=50, length=70, pcbOffset=-5);
 }
 
+
+module pcbDoubleMount() {
+  pcbMount(width=40, length=60);
+  bigPcbLeftMount();
+}
 module motorCoupling() {
   render()
   difference() {
@@ -827,6 +832,7 @@ module print_view() {
   translate([40,50,0]) motorAdapterFlangeF3();
   translate([-30,10,0]) rotate([0,0,-90]) pcbMount();
   translate([-70,60,0]) rotate([0,0,-135]) pcbDoubleMount();
+  translate([70,0,0]) rotate([0,0,0]) bigPcbLeftMount();
   translate([0,-65,0])
   rotate([0,0,90])
   translate([0,-40,0]) feetArcaSwiss();
@@ -937,6 +943,8 @@ if (mode == "assembly") {
   }
 } else if (mode == "pcbDoubleMount") {
   pcbDoubleMount();
+} else if (mode == "bigPcbLeftMount") {
+  bigPcbLeftMount();
 } else if (mode == "feetArcaSwiss") {
   feetArcaSwiss();
 } else if (mode == "ball_base_mount") {
