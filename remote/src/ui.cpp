@@ -715,13 +715,20 @@ void onDropdownListOverScreen(lv_event_t *e) {
   lv_async_call(placeDropdownList, list);
 }
 
+// The preset chosen in the roller, as an index into kStackPresets.
+int stackPresetIndex = kStackPresetDefault;
+
+void onStackPresetChanged(lv_event_t *e) {
+  lv_obj_t *roller = static_cast<lv_obj_t *>(lv_event_get_target(e));
+  int16_t selected = lv_roller_get_selected(roller);
+  if (selected >= 0 && selected < kStackPresetCount) {
+    stackPresetIndex = selected;
+  }
+}
+
 void onStackStart(lv_event_t *e) {
   ARG_UNUSED(e);
-  uint32_t selected = lv_dropdown_get_selected(w.stackPreset);
-  if (selected >= kStackPresetCount) {
-    return;
-  }
-  const StackPreset &preset = kStackPresets[selected];
+  const StackPreset &preset = kStackPresets[stackPresetIndex];
   if (preset.byCount) {
     RailLink::sendCommand("rail stack_count %d",
                           static_cast<int>(preset.value));
@@ -964,23 +971,30 @@ void buildCheckPane(lv_obj_t *pane) {
   lv_obj_set_style_text_align(w.checkState, LV_TEXT_ALIGN_CENTER, 0);
 }
 
+// Two columns in a 2:1 ratio: the preset roller on the left, a big Start
+// button and the stack status on the right.
 void buildStackPane(lv_obj_t *pane) {
-  makeLabel(pane, "Stack", 4, 12);
-  w.stackPreset = lv_dropdown_create(pane);
-  lv_obj_set_pos(w.stackPreset, 4, 34);
-  lv_obj_set_size(w.stackPreset, 312, 44);
-  lv_dropdown_set_options_static(w.stackPreset, stackPresetOptions());
-  lv_dropdown_set_selected(w.stackPreset, kStackPresetDefault);
-  lv_obj_add_event_cb(w.stackPreset, onDropdownListOverScreen, LV_EVENT_READY,
-                      nullptr);
-  lv_obj_set_style_text_font(w.stackPreset, LV_FONT_DEFAULT, 0);
+  constexpr int leftW = 204;
+  constexpr int rightX = leftW + 12;
+  constexpr int rightW = 312 - rightX;
 
-  makeButton(pane, "Start stack", 4, 92, 312, 48, onStackStart);
+  // The roller: scroll through the presets; the one in the middle is chosen.
+  w.stackPreset = lv_roller_create(pane);
+  lv_obj_set_pos(w.stackPreset, 4, 4);
+  lv_obj_set_size(w.stackPreset, leftW, 168);
+  lv_roller_set_options(w.stackPreset, stackPresetOptions(),
+                        LV_ROLLER_MODE_NORMAL);
+  lv_roller_set_selected(w.stackPreset, kStackPresetDefault, LV_ANIM_OFF);
+  lv_roller_set_visible_row_count(w.stackPreset, 7);
+  lv_obj_add_event_cb(w.stackPreset, onStackPresetChanged,
+                      LV_EVENT_VALUE_CHANGED, nullptr);
 
-  w.stackLabel = makeLabel(pane, "Stack idle", 4, 150, 200);
+  makeButton(pane, "Start stack", rightX, 4, rightW, 72, onStackStart);
+
+  w.stackLabel = makeLabel(pane, "Stack idle", rightX, 88, rightW, true);
   w.stackBar = lv_bar_create(pane);
-  lv_obj_set_pos(w.stackBar, 4, 178);
-  lv_obj_set_size(w.stackBar, 312, 14);
+  lv_obj_set_pos(w.stackBar, rightX, 136);
+  lv_obj_set_size(w.stackBar, rightW, 16);
   lv_bar_set_range(w.stackBar, 0, 100);
   lv_bar_set_value(w.stackBar, 0, LV_ANIM_OFF);
 }
