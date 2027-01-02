@@ -488,13 +488,11 @@ uint8_t RailClient::finishSetup(struct bt_conn *conn) {
       .func =
           [](struct bt_conn *c, uint8_t err,
              struct bt_gatt_exchange_params *params) {
-            ARG_UNUSED(c);
             ARG_UNUSED(params);
             if (err != 0) {
               LOG_WRN("mtu exchange failed: %u", err);
-            } else {
-              LOG_INF("mtu exchanged");
             }
+            LOG_INF("mtu is %u", bt_gatt_get_mtu(c));
           },
   };
   int err = bt_gatt_exchange_mtu(conn, &mtuParams);
@@ -523,6 +521,8 @@ uint8_t RailClient::finishSetup(struct bt_conn *conn) {
 uint8_t RailClient::onNotify(struct bt_conn *conn,
                              struct bt_gatt_subscribe_params *params,
                              const void *data, uint16_t length) {
+  LOG_DBG("status %u bytes: %.*s", length, length > 40 ? 40 : length,
+          static_cast<const char *>(data));
   if (status_listener_ != nullptr) {
     status_listener_(static_cast<const char *>(data), length,
                      status_listener_user_);

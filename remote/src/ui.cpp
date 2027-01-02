@@ -337,6 +337,9 @@ void applyRailStatus() {
 // RailLink callbacks may run on another thread; LVGL runs in its own
 // workqueue. Copy the message here and hand it to a work item.
 
+// Delivers what the Bluetooth thread put into the bridge to LVGL. A
+// message that arrives while this runs (the slot is shared) is picked up by
+// resubmitting the work item at the end, so no message is left behind.
 void bridgeWorkHandler(struct k_work *work) {
   ARG_UNUSED(work);
   bool hasLine = false;
@@ -359,18 +362,25 @@ void bridgeWorkHandler(struct k_work *work) {
   }
   k_spin_unlock(&bridge.lock, key);
 
-  if (!uiReady) {
-    return;
+  if (uiReady) {
+    lvgl_lock();
+    if (hasState) {
+      applyRailState(static_cast<RailLinkState>(state));
+    }
+    if (hasLine) {
+      g_status = parseRailStatus(line, len);
+      applyRailStatus();
+    }
+    lvgl_unlock();
   }
-  lvgl_lock();
-  if (hasState) {
-    applyRailState(static_cast<RailLinkState>(state));
+
+  // Something may have arrived meanwhile; deliver it too.
+  key = k_spin_lock(&bridge.lock);
+  bool again = bridge.hasLine || bridge.hasState;
+  k_spin_unlock(&bridge.lock, key);
+  if (again) {
+    k_work_submit(&bridge.work);
   }
-  if (hasLine) {
-    g_status = parseRailStatus(line, len);
-    applyRailStatus();
-  }
-  lvgl_unlock();
 }
 
 void pushLine(const char *data, size_t len) {
