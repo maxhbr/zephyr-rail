@@ -521,7 +521,7 @@ uint8_t RailClient::finishSetup(struct bt_conn *conn) {
 uint8_t RailClient::onNotify(struct bt_conn *conn,
                              struct bt_gatt_subscribe_params *params,
                              const void *data, uint16_t length) {
-  LOG_DBG("status %u bytes: %.*s", length, length > 40 ? 40 : length,
+  LOG_INF("status %u bytes: %.*s", length, length > 60 ? 60 : length,
           static_cast<const char *>(data));
   if (status_listener_ != nullptr) {
     status_listener_(static_cast<const char *>(data), length,

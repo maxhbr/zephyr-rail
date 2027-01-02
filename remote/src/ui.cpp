@@ -248,6 +248,17 @@ void refreshConnectButton() {
 
 // Counts down once a second while the remote searches for a rail.
 lv_timer_t *countdown = nullptr;
+lv_timer_t *statusPoll = nullptr;
+
+// The rail only reports its state when asked (and at each step of a
+// stack), so ask once a second while it is connected, to keep the
+// position, target and bounds current.
+void statusPollTick(lv_timer_t *timer) {
+  ARG_UNUSED(timer);
+  if (RailLink::state() == RailLinkState::Ready) {
+    RailLink::sendCommand("rail status");
+  }
+}
 
 void countdownTick(lv_timer_t *timer) {
   ARG_UNUSED(timer);
@@ -1033,6 +1044,7 @@ void init() {
 
   countdown = lv_timer_create(countdownTick, 1000, nullptr);
   lv_timer_pause(countdown);
+  statusPoll = lv_timer_create(statusPollTick, 1000, nullptr);
 
   applyRailState(RailLink::state());
   RailLink::setStateListener(onRailStateTrampoline, nullptr);
