@@ -235,6 +235,7 @@ int RailClient::init() {
     return err;
   }
   bt_le_scan_cb_register(&rail_scan_cb);
+  k_work_init(&setup_work_, setupWorkHandler);
   k_timer_init(&scanTimeout_, scanTimeoutExpired, nullptr);
   if (IS_ENABLED(CONFIG_BT_SETTINGS)) {
     settings_load();
@@ -414,6 +415,8 @@ void RailClient::onSecurityChanged(struct bt_conn *conn, bt_security_t level,
 
 void RailClient::onDisconnected(struct bt_conn *conn, uint8_t reason) {
   LOG_INF("disconnected, reason 0x%02x", reason);
+  // A setup that was scheduled but not yet run belongs to this connection.
+  k_work_cancel(&setup_work_);
   if (conn_ != nullptr) {
     bt_conn_unref(conn_);
     conn_ = nullptr;
@@ -442,7 +445,13 @@ uint8_t RailClient::onDiscover(struct bt_conn *conn,
   if (attr == nullptr) {
     if (params->type == BT_GATT_DISCOVER_CHARACTERISTIC && cmd_handle_ != 0 &&
         status_handle_ != 0) {
-      return finishSetup(conn);
+      // The stack still owns discover_params_ until this callback returns.
+      // bt_gatt_subscribe memsets ccc_discover_params_ and reuses the ATT
+      // channel; running it here would start a second discovery while
+      // discover_params_ is still in use by the stack, so the setup runs
+      // from the system work queue instead.
+      k_work_submit(&setup_work_);
+      return BT_GATT_ITER_STOP;
     }
     LOG_WRN("PWA service or characteristics not found");
     disconnect();
@@ -481,7 +490,18 @@ uint8_t RailClient::onDiscover(struct bt_conn *conn,
   return BT_GATT_ITER_CONTINUE;
 }
 
-uint8_t RailClient::finishSetup(struct bt_conn *conn) {
+void RailClient::setupWorkHandler(struct k_work *work) {
+  ARG_UNUSED(work);
+  // The rail may have disconnected between the discovery callback and now.
+  if (conn_ == nullptr || state_ != State::Connecting) {
+    return;
+  }
+  if (finishSetup(conn_) != 0) {
+    disconnect();
+  }
+}
+
+int RailClient::finishSetup(struct bt_conn *conn) {
   // The parameters carry the completion callback and must outlive the
   // request, so they are static.
   static struct bt_gatt_exchange_params mtuParams = {
@@ -504,18 +524,27 @@ uint8_t RailClient::finishSetup(struct bt_conn *conn) {
   subscribe_params_.value_handle = status_handle_;
   subscribe_params_.min_security = BT_SECURITY_L2;
   subscribe_params_.end_handle = kHandleMax;
-  // bt_gatt_subscribe uses disc_params to find the CCC; keep it separate from
-  // discover_params_, which is still owned by the caller of onDiscover.
+  // 0 is BT_GATT_AUTO_DISCOVER_CCC_HANDLE: find the CCC again on every
+  // connection, because its handle may differ between rails.
+  subscribe_params_.ccc_handle = 0;
+  // bt_gatt_subscribe uses disc_params for its own descriptor discovery,
+  // which rewrites the struct it points at, so keep it separate from
+  // discover_params_, which the service discovery of the next connection
+  // reuses.
   subscribe_params_.disc_params = &ccc_discover_params_;
   err = bt_gatt_subscribe(conn, &subscribe_params_);
-  if (err != 0) {
-    LOG_ERR("subscribe: %d", err);
-    disconnect();
-    return BT_GATT_ITER_STOP;
+  if (err == -EALREADY) {
+    // The stack still lists subscribe_params_ for this peer (its entry
+    // outlived an earlier connection), so notifications are already set up.
+    LOG_WRN("already subscribed, ready");
+  } else if (err != 0) {
+    LOG_ERR("subscribe: %s (%d)", strerror(-err), err);
+    return err;
+  } else {
+    LOG_INF("subscribed to status, ready");
   }
-  LOG_INF("subscribed to status, ready");
   setState(State::Ready);
-  return BT_GATT_ITER_STOP;
+  return 0;
 }
 
 uint8_t RailClient::onNotify(struct bt_conn *conn,

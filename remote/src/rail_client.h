@@ -66,7 +66,8 @@ public:
 private:
   static void setState(State next);
   static int startDiscovery();
-  static uint8_t finishSetup(struct bt_conn *conn);
+  static void setupWorkHandler(struct k_work *work);
+  static int finishSetup(struct bt_conn *conn);
 
   static inline State state_ = State::Off;
   static inline struct bt_conn *conn_ = nullptr;
@@ -81,4 +82,7 @@ private:
   static inline void *status_listener_user_ = nullptr;
   static inline struct k_timer scanTimeout_ = {};
   static inline int64_t scanDeadlineMs_ = 0;
+  /** Runs finishSetup once the discovery callback has returned; cancelled
+   *  in onDisconnected. */
+  static inline struct k_work setup_work_ = {};
 };
