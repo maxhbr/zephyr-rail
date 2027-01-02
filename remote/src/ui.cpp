@@ -154,7 +154,8 @@ struct Widgets {
   lv_obj_t *connectBtn;
   lv_obj_t *stopBtn;
 
-  lv_obj_t *stepDropdown;
+  lv_obj_t *stepArea;
+  lv_obj_t *stepLabel;
   lv_obj_t *pctSlider;
   lv_obj_t *pctValue;
   lv_obj_t *stackPreset;
@@ -473,42 +474,74 @@ void onConnect(lv_event_t *e) {
 }
 
 // The jog steps, largest first: the step sizes of the web interface's
-// dropdown (1 mm down to 1 nm, 100 um selected there as well) and five
-// times each of them.
+// step selection (1 mm down to 1 nm, 100 um selected there as well) and
+// five times each of them.
 struct JogStep {
   int32_t nm;
   const char *label;
 };
-const JogStep kJogSteps[] = {
-    {1000000, "1 mm"}, {500000, "500 um"}, {100000, "100 um"}, {50000, "50 um"},
-    {10000, "10 um"},  {5000, "5 um"},     {1000, "1 um"},     {500, "500 nm"},
-    {100, "100 nm"},   {50, "50 nm"},      {10, "10 nm"},      {5, "5 nm"},
-    {1, "1 nm"},
+constexpr JogStep kJogSteps[] = {
+    {10000000, "10 mm"}, {5000000, "5 mm"},  {1000000, "1 mm"},
+    {500000, "500 um"},  {100000, "100 um"}, {50000, "50 um"},
+    {10000, "10 um"},    {5000, "5 um"},     {1000, "1 um"},
+    {500, "500 nm"},     {100, "100 nm"},    {50, "50 nm"},
+    {10, "10 nm"},       {5, "5 nm"},        {1, "1 nm"},
 };
 constexpr int kJogStepCount = sizeof(kJogSteps) / sizeof(kJogSteps[0]);
-constexpr int kJogStepDefault = 2; // 100 um
-
-const char *jogStepOptions() {
-  static char options[256];
-  static bool built = false;
-  if (!built) {
-    size_t used = 0;
-    for (int i = 0; i < kJogStepCount; i++) {
-      int n = snprintf(options + used, sizeof(options) - used, "%s%s",
-                       i == 0 ? "" : "\n", kJogSteps[i].label);
-      if (n < 0 || static_cast<size_t>(n) >= sizeof(options) - used) {
-        break;
-      }
-      used += n;
+// The default step: 100 um, as in the web interface. Found by value, so
+// the order of the list does not matter.
+constexpr int kJogStepDefaultNm = 100000;
+constexpr int jogStepDefaultIndex() {
+  for (int i = 0; i < kJogStepCount; i++) {
+    if (kJogSteps[i].nm == kJogStepDefaultNm) {
+      return i;
     }
-    built = true;
   }
-  return options;
+  return 0;
+}
+constexpr int kJogStepDefault = jogStepDefaultIndex();
+
+int jogStepIndex = kJogStepDefault;
+
+int32_t jogStepNm() { return kJogSteps[jogStepIndex].nm; }
+
+void jogStepShow() {
+  if (w.stepLabel != nullptr) {
+    setLabel(w.stepLabel, kJogSteps[jogStepIndex].label);
+  }
 }
 
-int32_t jogStepNm() {
-  uint32_t selected = lv_dropdown_get_selected(w.stepDropdown);
-  return kJogSteps[selected < kJogStepCount ? selected : kJogStepDefault].nm;
+// A swipe of at least this many pixels up or down changes the step.
+constexpr int32_t kSwipeMinPx = 20;
+int32_t swipeStartY = 0;
+bool swipeActive = false;
+
+// The finger's position on the screen.
+int32_t pointerY() {
+  lv_point_t point;
+  lv_indev_get_point(lv_indev_active(), &point);
+  return point.y;
+}
+
+void onStepPressed(lv_event_t *e) {
+  ARG_UNUSED(e);
+  swipeStartY = pointerY();
+  swipeActive = true;
+}
+
+void onStepReleased(lv_event_t *e) {
+  if (!swipeActive) {
+    return;
+  }
+  swipeActive = false;
+  int32_t dy = pointerY() - swipeStartY;
+  if (dy < -kSwipeMinPx && jogStepIndex > 0) {
+    jogStepIndex--; // larger step
+    jogStepShow();
+  } else if (dy > kSwipeMinPx && jogStepIndex + 1 < kJogStepCount) {
+    jogStepIndex++; // smaller step
+    jogStepShow();
+  }
 }
 
 void onJogMinus(lv_event_t *e) {
@@ -818,16 +851,23 @@ void buildMovePane(lv_obj_t *pane) {
 
   makeButton(pane, "<<", 4, topY, moveW, topH, onJogMinus);
 
-  w.stepDropdown = lv_dropdown_create(pane);
-  lv_obj_set_pos(w.stepDropdown, 4 + moveW + gap, topY);
-  lv_obj_set_size(w.stepDropdown, stepW, topH);
-  lv_dropdown_set_options_static(w.stepDropdown, jogStepOptions());
-  lv_dropdown_set_selected(w.stepDropdown, kJogStepDefault);
-  // The chosen step size, large in the middle of the row.
-  lv_obj_set_style_text_font(w.stepDropdown, &lv_font_montserrat_24, 0);
-  lv_obj_set_style_pad_all(w.stepDropdown, 4, 0);
-  lv_obj_add_event_cb(w.stepDropdown, onDropdownListOverScreen, LV_EVENT_READY,
-                      nullptr);
+  // The step size: swipe up for a larger step, down for a smaller one.
+  w.stepArea = lv_obj_create(pane);
+  lv_obj_set_pos(w.stepArea, 4 + moveW + gap, topY);
+  lv_obj_set_size(w.stepArea, stepW, topH);
+  lv_obj_set_style_bg_color(w.stepArea, lv_palette_main(LV_PALETTE_BLUE), 0);
+  lv_obj_set_style_radius(w.stepArea, 8, 0);
+  lv_obj_set_style_border_width(w.stepArea, 0, 0);
+  lv_obj_set_scrollbar_mode(w.stepArea, LV_SCROLLBAR_MODE_OFF);
+  lv_obj_clear_flag(w.stepArea, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_add_event_cb(w.stepArea, onStepPressed, LV_EVENT_PRESSED, nullptr);
+  lv_obj_add_event_cb(w.stepArea, onStepReleased, LV_EVENT_RELEASED, nullptr);
+  w.stepLabel = makeLabel(w.stepArea, "", 0, 0, stepW, false);
+  lv_label_set_text(w.stepLabel, kJogSteps[jogStepIndex].label);
+  lv_obj_set_style_text_font(w.stepLabel, &lv_font_montserrat_24, 0);
+  lv_obj_set_style_text_color(w.stepLabel, lv_color_white(), 0);
+  lv_obj_set_style_text_align(w.stepLabel, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_center(w.stepLabel);
 
   makeButton(pane, ">>", 4 + moveW + gap + stepW + gap, topY, moveW, topH,
              onJogPlus);
